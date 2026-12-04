@@ -1,2 +1,360 @@
 # mosquitto-webui
+
 Mosquitto MQTT Broker 自编译 + 中文 Web UI 控制端，支持所有控制功能，.deb / 二进制部署
+
+---
+
+## 📦 安装方式
+
+### 方式一：.deb 安装包（推荐 Debian/Ubuntu 用户）
+
+```bash
+# 从 Release 页面下载 .deb 文件
+wget https://github.com/mohan9898/mosquitto-webui/releases/latest/download/mosquitto-webui_2.1.4-1.1.0_amd64.deb
+
+# 安装
+sudo dpkg -i mosquitto-webui_2.1.4-1.1.0_amd64.deb
+
+# 启动服务
+sudo systemctl start mosquitto-webui
+sudo systemctl enable mosquitto-webui   # 开机自启
+
+# 查看状态
+sudo systemctl status mosquitto-webui
+```
+
+### 方式二：单文件二进制（通用 Linux）
+
+```bash
+# 从 Release 页面下载 .bin 文件
+wget https://github.com/mohan9898/mosquitto-webui/releases/latest/download/mosquitto-webui.bin
+
+# 赋予执行权限
+chmod +x mosquitto-webui.bin
+
+# 运行（需要 root 权限创建目录）
+sudo ./mosquitto-webui.bin
+```
+
+### 方式三：Docker
+
+```bash
+# 构建镜像
+docker build -t mosquitto-webui .
+
+# 运行容器
+docker run -d --name mosquitto-webui \
+  -p 1883:1883 \
+  -p 8883:8883 \
+  -p 8080:8080 \
+  -p 8081:8081 \
+  mosquitto-webui
+```
+
+---
+
+## 🔐 首次登录
+
+| 项目 | 值 |
+|------|-----|
+| 地址 | `http://你的服务器IP:8081` |
+| 用户名 | `admin` |
+| 密码 | `admin123` |
+
+> ⚠️ **首次登录后请立即修改密码！**
+
+---
+
+## 🌐 端口说明
+
+| 端口 | 协议 | 用途 |
+|------|------|------|
+| 1883 | MQTT | 标准 MQTT 通信（明文） |
+| 8883 | MQTT/TLS | 加密 MQTT 通信（自签名证书） |
+| 8080 | WebSocket | MQTT over WebSocket（前端连接用） |
+| 8081 | HTTP | Web UI 控制面板 |
+
+---
+
+## 📖 功能使用指南
+
+### 一、基础监控
+
+#### 📊 仪表盘（Dashboard）
+- 查看 Broker 运行状态、连接数、消息速率
+- 系统资源使用情况（CPU、内存）
+- 快速操作按钮（重启、重新加载配置）
+
+#### 📡 主题监控（Topics）
+- 查看所有正在通信的 MQTT 主题
+- 实时消息流监控
+- 按主题名搜索过滤
+
+#### 📈 统计信息（Stats）
+- 消息收发统计
+- 连接/断开事件记录
+- 主题数量趋势
+
+---
+
+### 二、消息操作
+
+#### 📤 消息发布（Publish）
+- 选择主题（topic）发布消息
+- 支持 QoS 0/1/2 三种质量等级
+- 支持 Retained 消息（保留消息）
+- 支持遗嘱消息（Will Message）
+
+#### 📌 保留消息（Retain）
+- 查看所有保留消息
+- 查看保留消息的内容和发布时间
+- 删除不需要的保留消息
+
+---
+
+### 三、连接管理
+
+#### 🔗 连接监控（Connections）
+- 查看所有已连接的客户端
+- 显示客户端 ID、IP 地址、端口
+- 查看每个客户端订阅的主题
+- **踢出客户端**（Kick）— 强制断开指定连接
+
+#### 🔌 监听端口（Listeners）
+- 查看当前监听端口配置
+- 添加/删除监听端口
+- 配置端口协议（MQTT / WebSocket / TLS）
+
+---
+
+### 四、配置管理
+
+#### ⚙️ 配置管理（Config）
+- 在线编辑 mosquitto.conf 配置文件
+- 保存后自动重新加载配置
+- 支持语法高亮
+
+#### ⏮️ 配置历史（Config History）
+- 查看配置修改历史记录
+- **回滚**到任意历史版本
+- 显示修改时间、修改人、修改内容
+
+#### 📥 配置导入导出（Config Import/Export）
+- **导出**：将当前配置下载为文件
+- **导入**：上传配置文件覆盖当前配置
+- 支持备份迁移
+
+---
+
+### 五、安全管理
+
+#### 👤 用户管理（Users）
+- 添加/删除 MQTT 认证用户
+- 修改用户密码
+- 查看用户列表
+
+#### 🔒 动态安全（Dynamic Security）
+- 管理动态安全角色（Role）
+- 为角色分配权限（Permission）
+- 基于角色的访问控制
+
+#### 🛡️ ACL 编辑（ACL Editor）
+- 可视化编辑 ACL 访问控制列表
+- 支持 allow/deny 规则
+- 按用户/主题/操作配置权限
+
+#### 📜 TLS 证书（Certs）
+- 查看当前 TLS 证书信息
+- **重新生成**自签名证书
+- 证书有效期显示
+
+---
+
+### 六、高级功能
+
+#### 🌉 桥接管理（Bridges）
+- 配置 MQTT 桥接（连接其他 Broker）
+- 添加/编辑/删除桥接
+- **测试桥接**连通性
+
+#### 🌲 主题树（Topic Tree）
+- 以树形结构展示所有主题
+- 按层级展开/折叠
+- 快速定位主题
+
+#### 🧩 插件管理（Plugins）
+- 查看已安装的插件列表
+- 插件状态监控
+
+#### 🖥️ 系统控制（System）
+- 重启 Broker
+- 重新加载配置（不中断连接）
+- 查看系统信息
+
+---
+
+### 七、日志与告警
+
+#### 📋 日志查看（Logs）
+- 实时查看 mosquitto 日志
+- 按级别过滤（INFO/WARN/ERROR）
+- 自动刷新
+
+#### 📝 操作日志（Operation Logs）
+- 记录所有 Web UI 操作
+- 谁在什么时间做了什么操作
+- 支持按时间/操作类型筛选
+
+#### 🔔 告警通知（Alerts）
+- 配置告警规则（连接数超限、CPU 过高、消息堆积等）
+- 设置告警阈值
+- 告警通知方式配置
+
+---
+
+### 八、备份恢复
+
+#### 💾 备份恢复（Backup）
+- **备份配置**：导出 mosquitto.conf
+- **备份数据**：导出持久化消息
+- **完整备份**：配置 + 数据一键备份
+- **恢复**：从备份文件恢复
+
+---
+
+### 九、多 Broker 管理
+
+#### 🌐 多 Broker（Brokers）
+- 管理多个 MQTT Broker 实例
+- 统一监控面板
+- 跨 Broker 配置同步
+
+---
+
+## 🛠️ 常用命令
+
+```bash
+# 查看服务状态
+sudo systemctl status mosquitto-webui
+
+# 重启服务
+sudo systemctl restart mosquitto-webui
+
+# 查看日志
+sudo journalctl -u mosquitto-webui -f
+
+# 停止服务
+sudo systemctl stop mosquitto-webui
+
+# 卸载
+sudo dpkg -r mosquitto-webui
+```
+
+---
+
+## 📁 安装目录结构
+
+所有文件统一安装在 `/opt/mosquitto/` 下：
+
+```
+/opt/mosquitto/
+├── sbin/mosquitto          # Broker 主程序
+├── etc/mosquitto.conf      # 主配置文件
+├── etc/passwd              # 用户密码文件
+├── etc/bridges/            # 桥接配置目录
+├── etc/certs/              # TLS 证书目录
+│   ├── server.crt
+│   └── server.key
+├── share/mosquitto-webui/  # Web UI 前端文件
+│   ├── index.html
+│   ├── css/
+│   └── js/
+├── var/lib/mosquitto/      # 持久化数据
+├── var/lib/mosquitto-webui/ # Web UI 数据库
+│   └── webui.db
+├── var/log/mosquitto/      # 日志文件
+└── var/run/mosquitto/      # PID 文件
+```
+
+---
+
+## 🔧 手动编译（开发者）
+
+```bash
+# 安装编译依赖
+sudo apt-get update
+sudo apt-get install -y build-essential cmake \
+  libssl-dev libc-ares-dev uuid-dev pkg-config \
+  libsystemd-dev libcjson-dev xsltproc docbook-xsl \
+  python3-pip
+
+# 编译 Mosquitto
+chmod +x build/compile-mosquitto.sh
+sudo ./build/compile-mosquitto.sh
+
+# 打包 .deb
+chmod +x packaging/build-deb.sh
+./packaging/build-deb.sh
+```
+
+---
+
+## ❓ 常见问题
+
+### Q: 启动后无法访问 Web UI？
+检查 8081 端口是否被占用：
+```bash
+sudo ss -tlnp | grep 8081
+```
+如有冲突，修改 `backend/server.py` 中的 `PORT = 8081`。
+
+### Q: MQTT 连接不上？
+检查 1883 端口：
+```bash
+sudo ss -tlnp | grep 1883
+```
+确认 mosquitto 进程正在运行。
+
+### Q: TLS 连接失败？
+8883 端口使用自签名证书，客户端需要：
+- 信任自签名证书，或
+- 在客户端跳过证书验证
+
+### Q: 如何修改 Web UI 端口？
+编辑 `backend/server.py`，修改 `PORT = 8081` 为所需端口。
+
+### Q: 忘记密码？
+```bash
+# 重置 admin 密码为 admin123
+sudo sqlite3 /opt/mosquitto/var/lib/mosquitto-webui/webui.db \
+  "UPDATE users SET password_hash='admin123', salt='' WHERE username='admin'"
+```
+然后重启服务。
+
+---
+
+## 🏗️ 技术架构
+
+```
+┌─────────────────────────────────────────┐
+│           Web UI (浏览器)               │
+│    http://IP:8081                       │
+├─────────────────────────────────────────┤
+│   前端: HTML + CSS + JavaScript         │
+├─────────────────────────────────────────┤
+│   后端: Python HTTP Server (server.py)  │
+│   SQLite 数据库 + JWT 认证              │
+├────────────────┬────────────────────────┤
+│  Mosquitto     │  REST API              │
+│  Broker        │  控制命令              │
+│  :1883 MQTT    │  配置读写              │
+│  :8883 MQTT/TLS│  用户/ACL管理          │
+│  :8080 WS      │  日志/统计             │
+└────────────────┴────────────────────────┘
+```
+
+---
+
+## 📄 License
+
+MIT
