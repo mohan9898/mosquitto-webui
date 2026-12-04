@@ -133,6 +133,7 @@ jobs:
               f.write(launcher)
           "
           chmod +x launcher.sh
+          cp "${STAGE}/sbin/mosquitto" "${STAGE}/mosquitto"
           tar czf /tmp/payload.tar.gz mosquitto webui/ mosquitto-webui-backend launcher.sh
           echo '#!/bin/bash' > mosquitto-webui.bin
           echo 'SKIP_LINES=1' >> mosquitto-webui.bin
