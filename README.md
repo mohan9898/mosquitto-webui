@@ -71,14 +71,14 @@ Web UI 自动检测并显示当前系统信息，包括：
 
 | 信息项 | 说明 | 检测方式 |
 |--------|------|----------|
-| 操作系统 | 系统名称（如 Ubuntu、Debian） |  NAME 字段 |
-| 系统版本 | 系统版本号（如 22.04、12） |  VERSION 字段 |
-| 内核版本 | Linux 内核版本 | 3.6.9-b4195d69.x86_64 |
-| 系统架构 | CPU 架构（x86_64、aarch64） | x86_64 |
-| Python 版本 | 后端 Python 版本 |  |
-| Mosquitto 版本 | Broker 版本号 |  输出 |
-| 主机名 | 服务器主机名 |  |
-| 运行时间 | 系统运行时间 |  |
+| 操作系统 | 系统名称（如 Ubuntu、Debian） | /etc/os-release NAME 字段 |
+| 系统版本 | 系统版本号（如 22.04、12） | /etc/os-release VERSION 字段 |
+| 内核版本 | Linux 内核版本 | uname -r |
+| 系统架构 | CPU 架构（x86_64、aarch64） | uname -m |
+| Python 版本 | 后端 Python 版本 | platform.python_version() |
+| Mosquitto 版本 | Broker 版本号 | mosquitto -h 输出 |
+| 主机名 | 服务器主机名 | socket.gethostname() |
+| 运行时间 | 系统运行时间 | uptime -p |
 
 > 📍 在 Web UI「系统控制」页面可查看以上所有信息。
 
