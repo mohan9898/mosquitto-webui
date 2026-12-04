@@ -7,7 +7,7 @@ set -e
 
 VERSION="2.1.4"
 WORKDIR="/tmp/mosquitto-build"
-INSTALL_PREFIX="/usr/local"
+INSTALL_PREFIX="/opt/mosquitto"
 
 echo "=========================================="
 echo " Mosquitto ${VERSION} 全功能编译 (CMake)"
@@ -53,7 +53,7 @@ mkdir -p "${WORKDIR}/build"
 cd "${WORKDIR}/build"
 cmake "${WORKDIR}/${SRCDIR}" \
   -DCMAKE_INSTALL_PREFIX="${INSTALL_PREFIX}" \
-  -DCMAKE_INSTALL_SYSCONFDIR=/etc \
+  -DCMAKE_INSTALL_SYSCONFDIR=/opt/mosquitto/etc \
   -DWITH_TLS=ON \
   -DWITH_SRV=ON \
   -DWITH_WEBSOCKETS=ON \
@@ -78,9 +78,9 @@ make install
 
 # 6. 安装配置文件
 echo "[6/7] 安装配置文件..."
-mkdir -p /etc/mosquitto
-cp "${WORKDIR}/${SRCDIR}/mosquitto.conf" /etc/mosquitto/mosquitto.conf
-cp "${WORKDIR}/${SRCDIR}/aclfile.example" /etc/mosquitto/aclfile.example 2>/dev/null || true
+mkdir -p /opt/mosquitto/etc
+cp "${WORKDIR}/${SRCDIR}/mosquitto.conf" /opt/mosquitto/etc/mosquitto.conf
+cp "${WORKDIR}/${SRCDIR}/aclfile.example" /opt/mosquitto/etc/aclfile.example 2>/dev/null || true
 
 # 7. 创建系统服务
 echo "[7/7] 创建 systemd 服务..."
@@ -91,7 +91,7 @@ After=network.target
 
 [Service]
 Type=notify
-ExecStart=${INSTALL_PREFIX}/sbin/mosquitto -c /etc/mosquitto/mosquitto.conf
+ExecStart=${INSTALL_PREFIX}/sbin/mosquitto -c /opt/mosquitto/etc/mosquitto.conf
 Restart=always
 RestartSec=5
 User=mosquitto
@@ -105,7 +105,7 @@ EOF
 if ! id -u mosquitto &>/dev/null; then
   useradd -r -s /sbin/nologin mosquitto
 fi
-chown -R mosquitto:mosquitto /etc/mosquitto
+chown -R mosquitto:mosquitto /opt/mosquitto/etc
 
 systemctl daemon-reload
 systemctl enable mosquitto
@@ -113,6 +113,6 @@ systemctl enable mosquitto
 echo ""
 echo "=========================================="
 echo " 编译安装完成!"
-echo " 配置文件: /etc/mosquitto/mosquitto.conf"
+echo " 配置文件: /opt/mosquitto/etc/mosquitto.conf"
 echo " 二进制:   ${INSTALL_PREFIX}/sbin/mosquitto"
 echo "=========================================="
