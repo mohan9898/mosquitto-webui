@@ -16,7 +16,7 @@ echo "=========================================="
 # 1. 安装依赖
 echo "[1/7] 安装编译依赖..."
 apt-get update -qq
-apt-get install -y -qq build-essential cmake libssl-dev libc-ares-dev uuid-dev pkg-config libsystemd-dev xsltproc docbook-xsl
+apt-get install -y -qq build-essential cmake libssl-dev libc-ares-dev uuid-dev pkg-config libsystemd-dev libcjson-dev xsltproc docbook-xsl
 
 # 2. 下载源码
 echo "[2/7] 下载源码..."
