@@ -129,6 +129,10 @@ const api = {
         return this.request('/api/status');
     },
 
+    async getSystemInfo() {
+        return this.request('/api/system');
+    },
+
     async loadConfig() {
         const data = await this.request('/api/config');
         if (data.success) {
@@ -203,6 +207,7 @@ function navigate(page) {
     if (page === 'plugins') plugins.refresh();
     if (page === 'brokers') brokers.refresh();
     if (page === 'alerts') alerts.refresh();
+    if (page === 'system') loadSystemInfo();
 }
 
 document.querySelectorAll('.nav-item').forEach(item => {
@@ -211,6 +216,19 @@ document.querySelectorAll('.nav-item').forEach(item => {
         navigate(item.dataset.page);
     });
 });
+
+// ============ 系统信息 ============
+async function loadSystemInfo() {
+    const info = await api.getSystemInfo();
+    if (info.hostname) document.getElementById('sysHostname').textContent = info.hostname;
+    if (info.os_name) document.getElementById('sysOS').textContent = info.os_name;
+    if (info.os_version) document.getElementById('sysOSVersion').textContent = info.os_version;
+    if (info.kernel) document.getElementById('sysKernel').textContent = info.kernel;
+    if (info.arch) document.getElementById('sysArch').textContent = info.arch;
+    if (info.python_version) document.getElementById('sysPython').textContent = info.python_version;
+    if (info.uptime) document.getElementById('sysUptime').textContent = info.uptime;
+    if (info.mosquitto_version) document.getElementById('sysVersion').textContent = info.mosquitto_version;
+}
 
 // ============ 仪表盘 ============
 async function loadDashboard() {
