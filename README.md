@@ -4,36 +4,61 @@ Mosquitto MQTT Broker 自编译 + 中文 Web UI 控制端，支持所有控制�
 
 ---
 
+## 📦 支持平台
+
+| 架构 | 平台 | .deb | 二进制 |
+|------|------|------|--------|
+| x86_64 (amd64) | Ubuntu 22.04/24.04, Debian 12, CentOS 9 | ✅ | ✅ |
+| ARM64 (aarch64) | Ubuntu 22.04/24.04, Debian 12, CentOS 9 | ✅ | ✅ |
+
+> 适用于 Intel/AMD 服务器和 ARM 服务器（如 AWS Graviton、Oracle Ampere、Apple Silicon 虚拟机等）。
+
+---
+
 ## 📦 安装方式
 
 ### 方式一：.deb 安装包（推荐 Debian/Ubuntu 用户）
 
+**x86_64 (amd64)：**
 ```bash
-# 从 Release 页面下载 .deb 文件
 wget https://github.com/mohan9898/mosquitto-webui/releases/latest/download/mosquitto-webui_2.1.4-1.1.0_amd64.deb
-
-# 安装
 sudo dpkg -i mosquitto-webui_2.1.4-1.1.0_amd64.deb
+```
 
-# 启动服务
+**ARM64 (aarch64)：**
+```bash
+wget https://github.com/mohan9898/mosquitto-webui/releases/latest/download/mosquitto-webui_2.1.4-1.1.0_arm64.deb
+sudo dpkg -i mosquitto-webui_2.1.4-1.1.0_arm64.deb
+```
+
+**通用安装（自动匹配架构）：**
+```bash
+ARCH=$(dpkg --print-architecture)
+wget https://github.com/mohan9898/mosquitto-webui/releases/latest/download/mosquitto-webui_2.1.4-1.1.0_${ARCH}.deb
+sudo dpkg -i mosquitto-webui_2.1.4-1.1.0_${ARCH}.deb
+```
+
+**启动服务：**
+```bash
 sudo systemctl start mosquitto-webui
 sudo systemctl enable mosquitto-webui   # 开机自启
-
-# 查看状态
 sudo systemctl status mosquitto-webui
 ```
 
 ### 方式二：单文件二进制（通用 Linux）
 
+**x86_64 (amd64)：**
 ```bash
-# 从 Release 页面下载 .bin 文件
-wget https://github.com/mohan9898/mosquitto-webui/releases/latest/download/mosquitto-webui.bin
+wget https://github.com/mohan9898/mosquitto-webui/releases/latest/download/mosquitto-webui_amd64.bin
+chmod +x mosquitto-webui_amd64.bin
+sudo ./mosquitto-webui_amd64.bin
+```
 
-# 赋予执行权限
-chmod +x mosquitto-webui.bin
-
-# 运行（需要 root 权限创建目录）
-sudo ./mosquitto-webui.bin
+**ARM64 (aarch64)：**
+```bash
+wget https://github.com/mohan9898/mosquitto-webui/releases/latest/download/mosquitto-webui_arm64.bin
+chmod +x mosquitto-webui_arm64.bin
+sudo ./mosquitto-webui_arm64.bin
 ```
 
 ### 方式三：Docker
@@ -71,14 +96,14 @@ Web UI 自动检测并显示当前系统信息，包括：
 
 | 信息项 | 说明 | 检测方式 |
 |--------|------|----------|
-| 操作系统 | 系统名称（如 Ubuntu、Debian） | /etc/os-release NAME 字段 |
-| 系统版本 | 系统版本号（如 22.04、12） | /etc/os-release VERSION 字段 |
-| 内核版本 | Linux 内核版本 | uname -r |
-| 系统架构 | CPU 架构（x86_64、aarch64） | uname -m |
-| Python 版本 | 后端 Python 版本 | platform.python_version() |
-| Mosquitto 版本 | Broker 版本号 | mosquitto -h 输出 |
-| 主机名 | 服务器主机名 | socket.gethostname() |
-| 运行时间 | 系统运行时间 | uptime -p |
+| 操作系统 | 系统名称（如 Ubuntu、Debian） | `/etc/os-release` NAME 字段 |
+| 系统版本 | 系统版本号（如 22.04、12） | `/etc/os-release` VERSION 字段 |
+| 内核版本 | Linux 内核版本 | `uname -r` |
+| 系统架构 | CPU 架构（x86_64、aarch64） | `uname -m` |
+| Python 版本 | 后端 Python 版本 | `platform.python_version()` |
+| Mosquitto 版本 | Broker 版本号 | `mosquitto -h` 输出 |
+| 主机名 | 服务器主机名 | `socket.gethostname()` |
+| 运行时间 | 系统运行时间 | `uptime -p` |
 
 > 📍 在 Web UI「系统控制」页面可查看以上所有信息。
 
