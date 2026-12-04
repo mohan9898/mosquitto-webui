@@ -105,6 +105,36 @@
                 <a href="#" class="nav-item" data-page="backup">
                     <span class="nav-icon">💾</span> 备份恢复
                 </a>
+                <a href="#" class="nav-item" data-page="retain">
+                    <span class="nav-icon">📌</span> 保留消息
+                </a>
+                <a href="#" class="nav-item" data-page="acl">
+                    <span class="nav-icon">🛡️</span> ACL 编辑
+                </a>
+                <a href="#" class="nav-item" data-page="certs">
+                    <span class="nav-icon">📜</span> TLS 证书
+                </a>
+                <a href="#" class="nav-item" data-page="logs-ops">
+                    <span class="nav-icon">📝</span> 操作日志
+                </a>
+                <a href="#" class="nav-item" data-page="topic-tree">
+                    <span class="nav-icon">🌲</span> 主题树
+                </a>
+                <a href="#" class="nav-item" data-page="config-history">
+                    <span class="nav-icon">⏮️</span> 配置历史
+                </a>
+                <a href="#" class="nav-item" data-page="plugins">
+                    <span class="nav-icon">🧩</span> 插件管理
+                </a>
+                <a href="#" class="nav-item" data-page="brokers">
+                    <span class="nav-icon">🏢</span> Broker 管理
+                </a>
+                <a href="#" class="nav-item" data-page="alerts">
+                    <span class="nav-icon">🚨</span> 告警通知
+                </a>
+                <a href="#" class="nav-item" data-page="config-io">
+                    <span class="nav-icon">📂</span> 配置导入导出
+                </a>
             </nav>
             <div class="sidebar-footer">
                 <div class="status-indicator" id="statusIndicator">
@@ -598,6 +628,130 @@
                             <tr><td colspan="4" class="empty">暂无备份记录</td></tr>
                         </tbody>
                     </table>
+                </div>
+            </div>
+
+            <div class="page" id="page-retain">
+                <h1>保留消息</h1>
+                <div class="card">
+                    <h3>保留消息列表</h3>
+                    <table class="data-table">
+                        <thead><tr><th>主题</th><th>操作</th></tr></thead>
+                        <tbody id="retainTable"><tr><td colspan="2" class="empty">暂无数据</td></tr></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="page" id="page-acl">
+                <h1>ACL 文件编辑</h1>
+                <div class="card">
+                    <h3>ACL 文件内容</h3>
+                    <textarea id="aclEditor" rows="20" style="width:100%;font-family:monospace;font-size:13px;" placeholder="加载中..."></textarea>
+                    <div style="margin-top:10px;">
+                        <button class="btn btn-primary" onclick="acl.save()">💾 保存并重载</button>
+                        <button class="btn btn-secondary" onclick="acl.load()">🔄 重新加载</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="page" id="page-certs">
+                <h1>TLS 证书管理</h1>
+                <div class="card">
+                    <h3>证书列表</h3>
+                    <table class="data-table">
+                        <thead><tr><th>文件名</th><th>大小</th><th>修改时间</th></tr></thead>
+                        <tbody id="certTable"><tr><td colspan="3" class="empty">加载中...</td></tr></tbody>
+                    </table>
+                    <div style="margin-top:15px;">
+                        <button class="btn btn-warning" onclick="certs.regenerate()">🔄 重新生成证书</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="page" id="page-logs-ops">
+                <h1>操作日志</h1>
+                <div class="card">
+                    <table class="data-table">
+                        <thead><tr><th>时间</th><th>用户</th><th>操作</th><th>详情</th></tr></thead>
+                        <tbody id="opsLogTable"><tr><td colspan="4" class="empty">加载中...</td></tr></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="page" id="page-topic-tree">
+                <h1>主题树浏览</h1>
+                <div class="card">
+                    <table class="data-table">
+                        <thead><tr><th>主题</th><th>消息</th></tr></thead>
+                        <tbody id="topicTreeTable"><tr><td colspan="2" class="empty">加载中...</td></tr></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="page" id="page-config-history">
+                <h1>配置历史</h1>
+                <div class="card">
+                    <table class="data-table">
+                        <thead><tr><th>版本</th><th>时间</th><th>操作</th></tr></thead>
+                        <tbody id="configHistoryTable"><tr><td colspan="3" class="empty">暂无历史记录</td></tr></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="page" id="page-plugins">
+                <h1>插件管理</h1>
+                <div class="card">
+                    <table class="data-table">
+                        <thead><tr><th>插件名</th><th>大小</th><th>修改时间</th></tr></thead>
+                        <tbody id="pluginTable"><tr><td colspan="3" class="empty">加载中...</td></tr></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="page" id="page-brokers">
+                <h1>Broker 管理</h1>
+                <div class="card">
+                    <table class="data-table">
+                        <thead><tr><th>ID</th><th>名称</th><th>状态</th><th>地址</th></tr></thead>
+                        <tbody id="brokerTable"><tr><td colspan="4" class="empty">加载中...</td></tr></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="page" id="page-alerts">
+                <h1>告警通知</h1>
+                <div class="card">
+                    <h3>告警配置</h3>
+                    <div style="margin-bottom:10px;">
+                        <label>邮件通知: </label>
+                        <input type="checkbox" id="alertEmail"> 邮件通知
+                        <label style="margin-left:15px;">钉钉通知: </label>
+                        <input type="checkbox" id="alertDing"> 钉钉通知
+                    </div>
+                    <div style="margin-bottom:10px;">
+                        <label>Webhook URL: </label>
+                        <input type="text" id="alertWebhook" style="width:300px;" placeholder="https://oapi.dingtalk.com/robot/send?access_token=...">
+                    </div>
+                    <button class="btn btn-primary" onclick="alerts.save()">💾 保存告警配置</button>
+                </div>
+                <div class="card">
+                    <h3>当前告警配置</h3>
+                    <div id="alertConfigDisplay" style="font-family:monospace;font-size:13px;">加载中...</div>
+                </div>
+            </div>
+
+            <div class="page" id="page-config-io">
+                <h1>配置导入导出</h1>
+                <div class="card">
+                    <h3>导出配置</h3>
+                    <button class="btn btn-primary" onclick="configIO.exportConfig()">📥 导出当前配置</button>
+                </div>
+                <div class="card">
+                    <h3>导入配置</h3>
+                    <textarea id="configImportArea" rows="15" style="width:100%;font-family:monospace;font-size:13px;" placeholder="粘贴 mosquitto.conf 内容..."></textarea>
+                    <div style="margin-top:10px;">
+                        <button class="btn btn-success" onclick="configIO.importConfig()">📥 导入并应用</button>
+                    </div>
                 </div>
             </div>
         </main>
