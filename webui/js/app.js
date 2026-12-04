@@ -4,14 +4,120 @@
 
 const API_BASE = window.location.origin.replace(/:\d+$/, ':8080');
 
+// ============ 认证模块 ============
+const auth = {
+    token: localStorage.getItem('webui_token') || '',
+    username: localStorage.getItem('webui_username') || '',
+
+    isLoggedIn() {
+        return !!this.token;
+    },
+
+    async login() {
+        const username = document.getElementById('loginUsername').value.trim();
+        const password = document.getElementById('loginPassword').value;
+        if (!username) return alert('请输入用户名');
+        if (!password) return alert('请输入密码');
+
+        const res = await fetch(`${API_BASE}/api/auth/login`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ username, password }),
+        });
+        const data = await res.json();
+        if (data.success) {
+            this.token = data.token;
+            this.username = data.username;
+            localStorage.setItem('webui_token', this.token);
+            localStorage.setItem('webui_username', this.username);
+            this.showApp();
+        } else {
+            alert(data.message || '登录失败');
+        }
+    },
+
+    logout() {
+        this.token = '';
+        this.username = '';
+        localStorage.removeItem('webui_token');
+        localStorage.removeItem('webui_username');
+        this.showLogin();
+    },
+
+    showApp() {
+        document.getElementById('loginPage').style.display = 'none';
+        document.getElementById('mainApp').style.display = 'flex';
+        document.getElementById('currentUser').textContent = '👤 ' + this.username;
+        loadDashboard();
+    },
+
+    showLogin() {
+        document.getElementById('loginPage').style.display = 'flex';
+        document.getElementById('mainApp').style.display = 'none';
+    },
+
+    showChangePassword() {
+        document.getElementById('changePasswordModal').style.display = 'flex';
+    },
+
+    hideChangePassword() {
+        document.getElementById('changePasswordModal').style.display = 'none';
+    },
+
+    async changePassword() {
+        const oldPw = document.getElementById('oldPassword').value;
+        const newPw = document.getElementById('newPassword').value;
+        const confirmPw = document.getElementById('newPasswordConfirm').value;
+
+        if (!oldPw) return alert('请输入旧密码');
+        if (!newPw) return alert('请输入新密码');
+        if (newPw !== confirmPw) return alert('两次新密码不一致');
+
+        const res = await fetch(`${API_BASE}/api/auth/change-password`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': 'Bearer ' + this.token,
+            },
+            body: JSON.stringify({ old_password: oldPw, new_password: newPw }),
+        });
+        const data = await res.json();
+        if (data.success) {
+            alert('密码修改成功！');
+            this.hideChangePassword();
+            document.getElementById('oldPassword').value = '';
+            document.getElementById('newPassword').value = '';
+            document.getElementById('newPasswordConfirm').value = '';
+        } else {
+            alert(data.message || '修改失败');
+        }
+    },
+
+    init() {
+        if (this.isLoggedIn()) {
+            this.showApp();
+        } else {
+            this.showLogin();
+        }
+    },
+};
+
 // ============ API 封装 ============
 const api = {
     async request(path, options = {}) {
         try {
+            const headers = { 'Content-Type': 'application/json' };
+            if (auth.token) {
+                headers['Authorization'] = 'Bearer ' + auth.token;
+            }
             const res = await fetch(`${API_BASE}${path}`, {
-                headers: { 'Content-Type': 'application/json' },
+                headers,
                 ...options,
             });
+            if (res.status === 401) {
+                auth.logout();
+                return { success: false, message: '登录已过期' };
+            }
             return await res.json();
         } catch (e) {
             console.error('API Error:', e);
@@ -604,7 +710,5 @@ setInterval(() => {
 
 // ============ 初始化 ============
 window.addEventListener('DOMContentLoaded', () => {
-    loadDashboard();
-    topics.render();
-    publish.renderHistory();
+    auth.init();
 });
