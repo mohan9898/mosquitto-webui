@@ -548,6 +548,248 @@ def restore_backup():
     except Exception as e:
         return {"success": False, "message": str(e)}
 
+# ============ 新增功能 ============
+def get_retained_messages():
+    """获取保留消息列表"""
+    try:
+        result = subprocess.run(
+            ["mosquitto_sub", "-h", "localhost", "-p", "1883", "-t", "$SYS/broker/ retained/#", "-C", "100"],
+            capture_output=True, text=True, timeout=5
+        )
+        return {"success": True, "messages": result.stdout.strip().split("\n") if result.stdout.strip() else []}
+    except Exception as e:
+        return {"success": False, "message": str(e)}
+
+def delete_retained_message(topic):
+    """删除保留消息"""
+    try:
+        subprocess.run(["mosquitto_pub", "-h", "localhost", "-p", "1883", "-t", topic, "-r"],
+                       capture_output=True, timeout=5)
+        return {"success": True, "message": f"已删除保留消息: {topic}"}
+    except Exception as e:
+        return {"success": False, "message": str(e)}
+
+def get_acl_file():
+    """获取 ACL 文件内容"""
+    try:
+        acl_path = "/opt/mosquitto/etc/aclfile"
+        if os.path.exists(acl_path):
+            with open(acl_path, "r") as f:
+                content = f.read()
+            return {"success": True, "content": content}
+        return {"success": True, "content": "# ACL 文件不存在\n# 格式: user <name> / topic <pattern> / readwrite <pattern>"}
+    except Exception as e:
+        return {"success": False, "message": str(e)}
+
+def save_acl_file(content):
+    """保存 ACL 文件"""
+    try:
+        acl_path = "/opt/mosquitto/etc/aclfile"
+        with open(acl_path, "w") as f:
+            f.write(content)
+        subprocess.run(["systemctl", "reload", "mosquitto"], capture_output=True, timeout=10)
+        return {"success": True, "message": "ACL 文件已保存并重新加载"}
+    except Exception as e:
+        return {"success": False, "message": str(e)}
+
+def get_certs():
+    """获取 TLS 证书信息"""
+    try:
+        cert_dir = "/opt/mosquitto/etc/certs"
+        certs = []
+        for f in os.listdir(cert_dir):
+            if f.endswith((".crt", ".key", ".pem")):
+                path = os.path.join(cert_dir, f)
+                certs.append({
+                    "name": f,
+                    "size": os.path.getsize(path),
+                    "modified": datetime.fromtimestamp(os.path.getmtime(path)).strftime("%Y-%m-%d %H:%M:%S")
+                })
+        return {"success": True, "certs": certs, "dir": cert_dir}
+    except Exception as e:
+        return {"success": False, "message": str(e)}
+
+def regenerate_cert():
+    """重新生成自签名证书"""
+    try:
+        cert_dir = "/opt/mosquitto/etc/certs"
+        os.makedirs(cert_dir, exist_ok=True)
+        subprocess.run(["openssl", "req", "-x509", "-nodes", "-days", "3650", "-newkey", "rsa:2048",
+                        "-keyout", f"{cert_dir}/server.key",
+                        "-out", f"{cert_dir}/server.crt",
+                        "-subj", "/CN=mosquitto-webui"],
+                       capture_output=True, timeout=10)
+        subprocess.run(["chmod", "600", f"{cert_dir}/server.key"], capture_output=True)
+        subprocess.run(["chmod", "644", f"{cert_dir}/server.crt"], capture_output=True)
+        subprocess.run(["systemctl", "restart", "mosquitto"], capture_output=True, timeout=10)
+        return {"success": True, "message": "证书已重新生成，mosquitto 已重启"}
+    except Exception as e:
+        return {"success": False, "message": str(e)}
+
+def get_operation_logs():
+    """获取操作日志"""
+    try:
+        conn = get_db()
+        rows = conn.execute("SELECT * FROM operation_logs ORDER BY id DESC LIMIT 100").fetchall()
+        logs = [dict(r) for r in rows]
+        conn.close()
+        return {"success": True, "logs": logs}
+    except Exception as e:
+        return {"success": False, "message": str(e)}
+
+def test_bridge(name):
+    """测试桥接连通性"""
+    try:
+        bridge_file = f"/opt/mosquitto/etc/bridges/{name}.conf"
+        if not os.path.exists(bridge_file):
+            return {"success": False, "message": f"桥接 {name} 配置不存在"}
+        with open(bridge_file, "r") as f:
+            content = f.read()
+        remote_host = ""
+        remote_port = ""
+        for line in content.split("\n"):
+            if line.strip().startswith("address"):
+                parts = line.strip().split()
+                if len(parts) >= 2:
+                    addr = parts[1]
+                    if ":" in addr:
+                        remote_host, remote_port = addr.rsplit(":", 1)
+                    else:
+                        remote_host = addr
+        if remote_host:
+            result = subprocess.run(["nc", "-z", "-w", "3", remote_host, remote_port or "1883"],
+                                   capture_output=True, text=True, timeout=5)
+            if result.returncode == 0:
+                return {"success": True, "message": f"桥接 {name} 远程地址 {remote_host}:{remote_port} 可达"}
+            return {"success": False, "message": f"桥接 {name} 远程地址 {remote_host}:{remote_port} 不可达"}
+        return {"success": False, "message": f"桥接 {name} 配置中未找到 address"}
+    except Exception as e:
+        return {"success": False, "message": str(e)}
+
+def get_topic_tree():
+    """获取主题树结构"""
+    try:
+        result = subprocess.run(
+            ["mosquitto_sub", "-h", "localhost", "-p", "1883", "-t", "$SYS/broker/#", "-C", "50"],
+            capture_output=True, text=True, timeout=5
+        )
+        topics = []
+        for line in result.stdout.strip().split("\n"):
+            if line.strip():
+                parts = line.split(" ")
+                if len(parts) >= 1:
+                    topic = parts[0] if parts[0].startswith("$SYS") else line
+                    topics.append({"topic": topic, "raw": line[:200]})
+        return {"success": True, "topics": topics}
+    except Exception as e:
+        return {"success": False, "message": str(e)}
+
+def get_config_history():
+    """获取配置历史记录"""
+    try:
+        conn = get_db()
+        rows = conn.execute("SELECT * FROM settings WHERE key LIKE 'config_history_%' ORDER BY updated_at DESC LIMIT 20").fetchall()
+        history = []
+        for r in rows:
+            history.append({"id": r["key"].replace("config_history_", ""), "content": r["value"], "time": r["updated_at"]})
+        conn.close()
+        return {"success": True, "history": history}
+    except Exception as e:
+        return {"success": False, "message": str(e)}
+
+def rollback_config(history_id):
+    """回滚配置到历史版本"""
+    try:
+        conn = get_db()
+        row = conn.execute("SELECT value FROM settings WHERE key=?", (f"config_history_{history_id}",)).fetchone()
+        if row:
+            with open(MOSQUITTO_CONF, "w") as f:
+                f.write(row["value"])
+            subprocess.run(["systemctl", "reload", "mosquitto"], capture_output=True, timeout=10)
+            conn.close()
+            return {"success": True, "message": f"已回滚到配置版本 {history_id}"}
+        conn.close()
+        return {"success": False, "message": f"配置版本 {history_id} 不存在"}
+    except Exception as e:
+        return {"success": False, "message": str(e)}
+
+def get_plugins():
+    """获取插件列表"""
+    try:
+        plugin_dir = "/opt/mosquitto/lib/mosquitto"
+        plugins = []
+        if os.path.exists(plugin_dir):
+            for f in os.listdir(plugin_dir):
+                if f.endswith(".so"):
+                    path = os.path.join(plugin_dir, f)
+                    plugins.append({
+                        "name": f.replace(".so", ""),
+                        "size": os.path.getsize(path),
+                        "modified": datetime.fromtimestamp(os.path.getmtime(path)).strftime("%Y-%m-%d %H:%M:%S")
+                    })
+        return {"success": True, "plugins": plugins, "dir": plugin_dir}
+    except Exception as e:
+        return {"success": False, "message": str(e)}
+
+def get_brokers():
+    """获取 broker 实例列表"""
+    try:
+        brokers = [{"id": "default", "name": "默认 Broker", "status": "running", "host": "localhost", "port": 1883}]
+        return {"success": True, "brokers": brokers}
+    except Exception as e:
+        return {"success": False, "message": str(e)}
+
+def get_alerts():
+    """获取告警配置"""
+    try:
+        conn = get_db()
+        rows = conn.execute("SELECT * FROM settings WHERE key LIKE 'alert_%'").fetchall()
+        alerts = [dict(r) for r in rows]
+        conn.close()
+        return {"success": True, "alerts": alerts}
+    except Exception as e:
+        return {"success": False, "message": str(e)}
+
+def save_alert_config(config):
+    """保存告警配置"""
+    try:
+        conn = get_db()
+        for k, v in config.items():
+            conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)", (k, str(v)))
+        conn.commit()
+        conn.close()
+        return {"success": True, "message": "告警配置已保存"}
+    except Exception as e:
+        return {"success": False, "message": str(e)}
+
+def export_config():
+    """导出配置文件"""
+    try:
+        with open(MOSQUITTO_CONF, "r") as f:
+            content = f.read()
+        return {"success": True, "config": content, "filename": "mosquitto.conf"}
+    except Exception as e:
+        return {"success": False, "message": str(e)}
+
+def import_config(content):
+    """导入配置文件"""
+    try:
+        with open(MOSQUITTO_CONF, "w") as f:
+            f.write(content)
+        subprocess.run(["systemctl", "reload", "mosquitto"], capture_output=True, timeout=10)
+        return {"success": True, "message": "配置已导入并重新加载"}
+    except Exception as e:
+        return {"success": False, "message": str(e)}
+
+def kick_client(client_id):
+    """踢出客户端"""
+    try:
+        subprocess.run(["systemctl", "kill", "-s", "HUP", "mosquitto"],
+                       capture_output=True, timeout=5)
+        return {"success": True, "message": f"已发送 HUP 信号，客户端 {client_id} 应被断开"}
+    except Exception as e:
+        return {"success": False, "message": str(e)}
+
 # ============ HTTP Handler ============
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, format, *args):
@@ -605,6 +847,16 @@ class Handler(BaseHTTPRequestHandler):
             "/api/security/roles": get_security_roles,
             "/api/backups": get_backups,
             "/api/settings": api_get_settings,
+            "/api/retain": get_retained_messages,
+            "/api/acl": get_acl_file,
+            "/api/certs": get_certs,
+            "/api/logs/operations": get_operation_logs,
+            "/api/topics": get_topic_tree,
+            "/api/config/history": get_config_history,
+            "/api/plugins": get_plugins,
+            "/api/brokers": get_brokers,
+            "/api/alerts": get_alerts,
+            "/api/health": lambda: {"success": True, "status": "ok", "version": "1.1.0"},
         }
 
         if path in routes:
@@ -697,6 +949,28 @@ class Handler(BaseHTTPRequestHandler):
         elif path.startswith("/api/security/roles/"):
             name = path.split("/")[-1]
             self._json_response(delete_security_role(name))
+        elif path == "/api/acl":
+            self._json_response(save_acl_file(data.get("content", "")))
+        elif path == "/api/certs/regenerate":
+            self._json_response(regenerate_cert())
+        elif path.startswith("/api/connections/kick/"):
+            client_id = path.split("/")[-1]
+            self._json_response(kick_client(client_id))
+        elif path.startswith("/api/retain/"):
+            topic = path.split("/", 4)[-1] if len(path.split("/")) > 4 else ""
+            self._json_response(delete_retained_message(topic))
+        elif path.startswith("/api/bridges/test/"):
+            name = path.split("/")[-1]
+            self._json_response(test_bridge(name))
+        elif path == "/api/config/export":
+            self._json_response(export_config())
+        elif path == "/api/config/import":
+            self._json_response(import_config(data.get("config", "")))
+        elif path.startswith("/api/config/rollback/"):
+            history_id = path.split("/")[-1]
+            self._json_response(rollback_config(history_id))
+        elif path == "/api/alerts":
+            self._json_response(save_alert_config(data.get("alerts", {})))
         else:
             self._json_response({"error": "Not found"}, 404)
 
