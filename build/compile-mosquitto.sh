@@ -23,9 +23,33 @@ echo "[2/7] 下载源码..."
 rm -rf "${WORKDIR}"
 mkdir -p "${WORKDIR}"
 cd "${WORKDIR}"
+
+echo "  下载中..."
 curl -fsSL "https://mosquitto.org/files/source/mosquitto-${VERSION}.tar.gz" -o mosquitto.tar.gz
+echo "  下载完成，文件大小: $(du -h mosquitto.tar.gz | cut -f1)"
+
+echo "  解压中..."
 tar xzf mosquitto.tar.gz
-cd "mosquitto-${VERSION}"
+echo "  解压完成，目录内容:"
+ls -la
+
+# 找到解压后的目录
+SRCDIR=$(ls -d mosquitto-${VERSION} 2>/dev/null || ls -d mosquitto-* 2>/dev/null | head -1)
+if [ -z "${SRCDIR}" ]; then
+  echo "ERROR: 找不到解压后的源码目录!"
+  exit 1
+fi
+echo "  源码目录: ${SRCDIR}"
+
+cd "${SRCDIR}"
+
+# 验证 configure 存在
+if [ ! -f "./configure" ]; then
+  echo "ERROR: configure 脚本不存在于 ${SRCDIR}/"
+  echo "目录内容:"
+  ls -la
+  exit 1
+fi
 
 # 3. 配置编译选项 (全功能)
 echo "[3/7] 配置编译选项..."
@@ -54,8 +78,8 @@ make install
 # 6. 安装配置文件
 echo "[6/7] 安装配置文件..."
 mkdir -p /etc/mosquitto
-cp "${WORKDIR}/mosquitto-${VERSION}/mosquitto.conf" /etc/mosquitto/mosquitto.conf
-cp "${WORKDIR}/mosquitto-${VERSION}/aclfile.example" /etc/mosquitto/aclfile.example 2>/dev/null || true
+cp "mosquitto.conf" /etc/mosquitto/mosquitto.conf
+cp "aclfile.example" /etc/mosquitto/aclfile.example 2>/dev/null || true
 
 # 7. 创建系统服务
 echo "[7/7] 创建 systemd 服务..."
