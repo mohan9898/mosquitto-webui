@@ -21,7 +21,7 @@ from datetime import datetime
 
 # ============ 配置 ============
 HOST = "0.0.0.0"
-PORT = 8080
+PORT = 8081
 MOSQUITTO_CONF = "/opt/mosquitto/etc/mosquitto.conf"
 MOSQUITTO_BIN = "/opt/mosquitto/sbin/mosquitto"
 DB_PATH = "/opt/mosquitto/var/lib/mosquitto-webui/webui.db"
