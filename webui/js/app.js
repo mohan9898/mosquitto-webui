@@ -194,6 +194,15 @@ function navigate(page) {
     if (page === 'bridges') bridges.refresh();
     if (page === 'security') security.refresh();
     if (page === 'backup') backup.refresh();
+    if (page === 'retain') retain.refresh();
+    if (page === 'acl') acl.load();
+    if (page === 'certs') certs.refresh();
+    if (page === 'logs-ops') logsOps.refresh();
+    if (page === 'topic-tree') topicTree.refresh();
+    if (page === 'config-history') configHistory.refresh();
+    if (page === 'plugins') plugins.refresh();
+    if (page === 'brokers') brokers.refresh();
+    if (page === 'alerts') alerts.refresh();
 }
 
 document.querySelectorAll('.nav-item').forEach(item => {
@@ -695,6 +704,176 @@ const backup = {
     },
 };
 
+// ============ 保留消息 ============
+const retain = {
+    async refresh() {
+        try {
+            const d = await api.get('/api/retain');
+            const tbody = document.getElementById('retainTable');
+            if (d.success && d.messages && d.messages.length) {
+                tbody.innerHTML = d.messages.map(m => `<tr><td>${m}</td><td><button class="btn btn-sm btn-danger" onclick="retain.delete('${m}')">🗑️ 删除</button></td></tr>`).join('');
+            } else { tbody.innerHTML = '<tr><td colspan="2" class="empty">暂无保留消息</td></tr>'; }
+        } catch(e) { document.getElementById('retainTable').innerHTML = '<tr><td colspan="2" class="empty">加载失败</td></tr>'; }
+    },
+    async delete(topic) {
+        if (!confirm(`删除保留消息: ${topic}?`)) return;
+        await api.post(`/api/retain/${topic}`, {});
+        this.refresh();
+    },
+};
+
+// ============ ACL 编辑 ============
+const acl = {
+    async load() {
+        try {
+            const d = await api.get('/api/acl');
+            if (d.success) document.getElementById('aclEditor').value = d.content || '';
+        } catch(e) { document.getElementById('aclEditor').value = '加载失败: ' + e.message; }
+    },
+    async save() {
+        const content = document.getElementById('aclEditor').value;
+        const d = await api.post('/api/acl', { content });
+        toast(d.success ? 'ACL 已保存并重载' : d.message, d.success ? 'success' : 'error');
+    },
+};
+
+// ============ TLS 证书 ============
+const certs = {
+    async refresh() {
+        try {
+            const d = await api.get('/api/certs');
+            const tbody = document.getElementById('certTable');
+            if (d.success && d.certs && d.certs.length) {
+                tbody.innerHTML = d.certs.map(c => `<tr><td>${c.name}</td><td>${(c.size/1024).toFixed(1)}KB</td><td>${c.modified}</td></tr>`).join('');
+            } else { tbody.innerHTML = '<tr><td colspan="3" class="empty">无证书文件</td></tr>'; }
+        } catch(e) { document.getElementById('certTable').innerHTML = '<tr><td colspan="3" class="empty">加载失败</td></tr>'; }
+    },
+    async regenerate() {
+        if (!confirm('重新生成证书将重启 mosquitto，确定？')) return;
+        const d = await api.post('/api/certs/regenerate', {});
+        toast(d.success ? '证书已重新生成' : d.message, d.success ? 'success' : 'error');
+        this.refresh();
+    },
+};
+
+// ============ 操作日志 ============
+const logsOps = {
+    async refresh() {
+        try {
+            const d = await api.get('/api/logs/operations');
+            const tbody = document.getElementById('opsLogTable');
+            if (d.success && d.logs && d.logs.length) {
+                tbody.innerHTML = d.logs.map(l => `<tr><td>${l.created_at}</td><td>${l.username||''}</td><td>${l.action||''}</td><td>${(l.detail||'').substring(0,60)}</td></tr>`).join('');
+            } else { tbody.innerHTML = '<tr><td colspan="4" class="empty">暂无操作日志</td></tr>'; }
+        } catch(e) { document.getElementById('opsLogTable').innerHTML = '<tr><td colspan="4" class="empty">加载失败</td></tr>'; }
+    },
+};
+
+// ============ 主题树 ============
+const topicTree = {
+    async refresh() {
+        try {
+            const d = await api.get('/api/topics');
+            const tbody = document.getElementById('topicTreeTable');
+            if (d.success && d.topics && d.topics.length) {
+                tbody.innerHTML = d.topics.map(t => `<tr><td style="font-family:monospace;">${t.topic}</td><td>${(t.raw||'').substring(0,80)}</td></tr>`).join('');
+            } else { tbody.innerHTML = '<tr><td colspan="2" class="empty">暂无主题数据</td></tr>'; }
+        } catch(e) { document.getElementById('topicTreeTable').innerHTML = '<tr><td colspan="2" class="empty">加载失败</td></tr>'; }
+    },
+};
+
+// ============ 配置历史 ============
+const configHistory = {
+    async refresh() {
+        try {
+            const d = await api.get('/api/config/history');
+            const tbody = document.getElementById('configHistoryTable');
+            if (d.success && d.history && d.history.length) {
+                tbody.innerHTML = d.history.map(h => `<tr><td>v${h.id}</td><td>${h.time}</td><td><button class="btn btn-sm btn-warning" onclick="configHistory.rollback('${h.id}')">⏮️ 回滚</button></td></tr>`).join('');
+            } else { tbody.innerHTML = '<tr><td colspan="3" class="empty">暂无历史记录</td></tr>'; }
+        } catch(e) { document.getElementById('configHistoryTable').innerHTML = '<tr><td colspan="3" class="empty">加载失败</td></tr>'; }
+    },
+    async rollback(id) {
+        if (!confirm(`回滚到版本 v${id}?`)) return;
+        const d = await api.post(`/api/config/rollback/${id}`, {});
+        toast(d.success ? `已回滚到 v${id}` : d.message, d.success ? 'success' : 'error');
+        this.refresh();
+    },
+};
+
+// ============ 插件管理 ============
+const plugins = {
+    async refresh() {
+        try {
+            const d = await api.get('/api/plugins');
+            const tbody = document.getElementById('pluginTable');
+            if (d.success && d.plugins && d.plugins.length) {
+                tbody.innerHTML = d.plugins.map(p => `<tr><td>${p.name}</td><td>${(p.size/1024).toFixed(1)}KB</td><td>${p.modified}</td></tr>`).join('');
+            } else { tbody.innerHTML = `<tr><td colspan="3" class="empty">${d.message || '无插件'}</td></tr>`; }
+        } catch(e) { document.getElementById('pluginTable').innerHTML = '<tr><td colspan="3" class="empty">加载失败</td></tr>'; }
+    },
+};
+
+// ============ Broker 管理 ============
+const brokers = {
+    async refresh() {
+        try {
+            const d = await api.get('/api/brokers');
+            const tbody = document.getElementById('brokerTable');
+            if (d.success && d.brokers && d.brokers.length) {
+                tbody.innerHTML = d.brokers.map(b => `<tr><td>${b.id}</td><td>${b.name}</td><td>${b.status}</td><td>${b.host}:${b.port}</td></tr>`).join('');
+            } else { tbody.innerHTML = '<tr><td colspan="4" class="empty">暂无 Broker</td></tr>'; }
+        } catch(e) { document.getElementById('brokerTable').innerHTML = '<tr><td colspan="4" class="empty">加载失败</td></tr>'; }
+    },
+};
+
+// ============ 告警通知 ============
+const alerts = {
+    async refresh() {
+        try {
+            const d = await api.get('/api/alerts');
+            const display = document.getElementById('alertConfigDisplay');
+            if (d.success && d.alerts && d.alerts.length) {
+                display.innerHTML = d.alerts.map(a => `<div><b>${a.key}:</b> ${a.value}</div>`).join('');
+            } else { display.innerHTML = '暂无告警配置'; }
+        } catch(e) { document.getElementById('alertConfigDisplay').innerHTML = '加载失败'; }
+    },
+    async save() {
+        const config = {
+            'alert_email': document.getElementById('alertEmail').checked ? 'true' : 'false',
+            'alert_ding': document.getElementById('alertDing').checked ? 'true' : 'false',
+            'alert_webhook': document.getElementById('alertWebhook').value,
+        };
+        const d = await api.post('/api/alerts', { alerts: config });
+        toast(d.success ? '告警配置已保存' : d.message, d.success ? 'success' : 'error');
+        this.refresh();
+    },
+};
+
+// ============ 配置导入导出 ============
+const configIO = {
+    async exportConfig() {
+        try {
+            const d = await api.get('/api/config/export');
+            if (d.success) {
+                const blob = new Blob([d.config], { type: 'text/plain' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url; a.download = d.filename || 'mosquitto.conf';
+                a.click(); URL.revokeObjectURL(url);
+                toast('配置已导出', 'success');
+            }
+        } catch(e) { toast('导出失败: ' + e.message, 'error'); }
+    },
+    async importConfig() {
+        const content = document.getElementById('configImportArea').value;
+        if (!content.trim()) { toast('请粘贴配置内容', 'error'); return; }
+        if (!confirm('导入配置将覆盖当前配置并重载，确定？')) return;
+        const d = await api.post('/api/config/import', { config: content });
+        toast(d.success ? '配置已导入并重载' : d.message, d.success ? 'success' : 'error');
+    },
+};
+
 // ============ 自动刷新 ============
 setInterval(() => {
     const activePage = document.querySelector('.page.active');
@@ -705,6 +884,9 @@ setInterval(() => {
         if (id === 'connections') connections.refresh();
         if (id === 'users') users.refresh();
         if (id === 'bridges') bridges.refresh();
+        if (id === 'logs-ops') logsOps.refresh();
+        if (id === 'topic-tree') topicTree.refresh();
+        if (id === 'certs') certs.refresh();
     }
 }, 5000);
 
