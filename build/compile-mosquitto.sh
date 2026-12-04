@@ -5,7 +5,7 @@
 # ============================================================
 set -e
 
-VERSION="2.0.20"
+VERSION="2.1.4"
 WORKDIR="/tmp/mosquitto-build"
 INSTALL_PREFIX="/usr/local"
 
