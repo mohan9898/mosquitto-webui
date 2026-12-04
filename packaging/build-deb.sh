@@ -1,12 +1,12 @@
 #!/bin/bash
 # ============================================================
 # .deb 打包脚本
-# 将 mosquitto + Web UI 打包为 .deb 安装包
+# 将 mosquitto + Web UI + SQLite 打包为 .deb 安装包
 # ============================================================
 set -e
 
 VERSION="2.1.4"
-WEBUI_VERSION="1.0.0"
+WEBUI_VERSION="1.1.0"
 BUILD_DIR="/tmp/mosquitto-deb"
 PKG_NAME="mosquitto-webui"
 PKG_VERSION="${VERSION}-${WEBUI_VERSION}"
@@ -24,26 +24,29 @@ mkdir -p "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/usr/local/share/mosquitto-webu
 mkdir -p "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/etc/mosquitto"
 mkdir -p "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/var/log/mosquitto"
 mkdir -p "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/var/lib/mosquitto"
+mkdir -p "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/var/lib/mosquitto-webui"
 mkdir -p "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/etc/systemd/system"
 
 # 1. 复制 mosquitto 二进制
-echo "[1/6] 复制 mosquitto 二进制..."
+echo "[1/8] 复制 mosquitto 二进制..."
 cp /usr/local/sbin/mosquitto \
    "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/usr/local/sbin/mosquitto"
 chmod 755 "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/usr/local/sbin/mosquitto"
 
 # 2. 复制 Web UI 静态文件
-echo "[2/6] 复制 Web UI 文件..."
+echo "[2/8] 复制 Web UI 文件..."
 cp -r webui/* \
    "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/usr/local/share/mosquitto-webui/"
 
 # 3. 复制后端服务
-echo "[3/6] 复制后端服务..."
+echo "[3/8] 复制后端服务..."
 cp backend/server.py \
    "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/usr/local/share/mosquitto-webui/server.py"
+cp backend/requirements.txt \
+   "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/usr/local/share/mosquitto-webui/requirements.txt"
 
 # 4. 配置文件
-echo "[4/6] 配置文件..."
+echo "[4/8] 配置文件..."
 cat > "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/etc/mosquitto/mosquitto.conf" << 'EOF'
 # Mosquitto 配置文件
 pid_file /var/run/mosquitto/mosquitto.pid
@@ -65,7 +68,7 @@ log_dest stdout
 EOF
 
 # 5. systemd 服务文件
-echo "[5/6] systemd 服务文件..."
+echo "[5/8] systemd 服务文件..."
 cat > "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/etc/systemd/system/mosquitto.service" << EOF
 [Unit]
 Description=Mosquitto MQTT Broker
@@ -100,7 +103,7 @@ WantedBy=multi-user.target
 EOF
 
 # 6. DEBIAN 控制文件
-echo "[6/6] 打包控制文件..."
+echo "[6/8] 打包控制文件..."
 cat > "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/DEBIAN/control" << EOF
 Package: ${PKG_NAME}
 Version: ${PKG_VERSION}
@@ -111,9 +114,11 @@ Depends: python3, python3-pip, mosquitto (>= 2.0)
 Maintainer: agoraflux <29398217@qq.com>
 Description: Mosquitto MQTT Broker + 中文 Web UI 控制端
  Mosquitto MQTT Broker 自编译全功能版，附带中文 Web UI 控制面板。
- 支持: TLS/SSL, WebSocket, 持久化, ACL, 桥接, 动态安全等。
+ 支持: TLS/SSL, WebSocket, 持久化, ACL, 桥接, 动态安全, SQLite 数据库, 登录认证。
 EOF
 
+# 7. postinst
+echo "[7/8] postinst..."
 cat > "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/DEBIAN/postinst" << 'EOF'
 #!/bin/bash
 set -e
@@ -127,10 +132,20 @@ fi
 mkdir -p /var/run/mosquitto
 mkdir -p /var/log/mosquitto
 mkdir -p /var/lib/mosquitto
+mkdir -p /var/lib/mosquitto-webui
 chown -R mosquitto:mosquitto /var/run/mosquitto /var/log/mosquitto /var/lib/mosquitto
+chown -R mosquitto:mosquitto /var/lib/mosquitto-webui
 
 # 安装 Python 依赖
 pip3 install -r /usr/local/share/mosquitto-webui/requirements.txt 2>/dev/null || true
+
+# 初始化 SQLite 数据库
+python3 -c "
+import sys
+sys.path.insert(0, '/usr/local/share/mosquitto-webui')
+import server
+server.init_db()
+" 2>/dev/null || true
 
 # 启用服务
 systemctl daemon-reload
@@ -146,6 +161,7 @@ echo " Mosquitto Web UI 安装完成!"
 echo " MQTT 端口: 1883"
 echo " WebSocket: 8080"
 echo " Web UI:    http://localhost:8081"
+echo " 默认账号: admin / admin123"
 echo "=========================================="
 EOF
 chmod 755 "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/DEBIAN/postinst"
@@ -159,13 +175,12 @@ EOF
 chmod 755 "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/DEBIAN/prerm"
 
 # 构建 .deb
-echo ""
-echo "构建 .deb 包..."
+echo "[8/8] 构建 .deb 包..."
 cd "${BUILD_DIR}"
 dpkg-deb --build "${PKG_NAME}-${PKG_VERSION}" "../${PKG_NAME}_${PKG_VERSION}_${ARCH}.deb"
 
 echo ""
 echo "=========================================="
-echo " 打包完成!"
+echo " .deb 打包完成!"
 echo " 文件: ${BUILD_DIR}/../${PKG_NAME}_${PKG_VERSION}_${ARCH}.deb"
 echo "=========================================="
