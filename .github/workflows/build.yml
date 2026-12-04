@@ -102,12 +102,23 @@ jobs:
           cd \${TMPDIR}
           tail -n +1 \${0} | tar xzf -
           RUNDIR=/opt/mosquitto
-          mkdir -p \${RUNDIR}/etc \${RUNDIR}/var/lib/mosquitto \${RUNDIR}/var/lib/mosquitto-webui \${RUNDIR}/var/log/mosquitto \${RUNDIR}/var/run/mosquitto
+          mkdir -p \${RUNDIR}/etc \${RUNDIR}/var/lib/mosquitto \${RUNDIR}/var/lib/mosquitto-webui \${RUNDIR}/var/log/mosquitto \${RUNDIR}/var/run/mosquitto \${RUNDIR}/etc/certs
+          openssl req -x509 -nodes -days 3650 -newkey rsa:2048 \
+              -keyout \${RUNDIR}/etc/certs/server.key \
+              -out \${RUNDIR}/etc/certs/server.crt \
+              -subj "/CN=mosquitto-webui" 2>/dev/null
+          chmod 600 \${RUNDIR}/etc/certs/server.key
           cat > \${TMPDIR}/mosquitto.conf << 'CONF'
           pid_file /opt/mosquitto/var/run/mosquitto/mosquitto.pid
           persistence true
           persistence_location /opt/mosquitto/var/lib/mosquitto/
           listener 1883
+          allow_anonymous true
+          listener 8883
+          protocol mqtt
+          certfile /opt/mosquitto/etc/certs/server.crt
+          keyfile /opt/mosquitto/etc/certs/server.key
+          tls_version tlsv1.2
           allow_anonymous true
           listener 8080
           protocol websockets
