@@ -21,6 +21,7 @@ jobs:
         run: |
           chmod +x packaging/build-deb.sh
           packaging/build-deb.sh
+          cp /tmp/mosquitto-webui_*.deb ./
 
       - name: Upload .deb artifact
         uses: actions/upload-artifact@v4
