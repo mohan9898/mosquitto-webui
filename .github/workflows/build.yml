@@ -167,14 +167,21 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Download artifacts
+      - name: Download .deb artifact
         uses: actions/download-artifact@v4
         with:
-          path: artifacts
+          name: mosquitto-webui-deb
+          path: artifacts/deb
+
+      - name: Download binary artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: mosquitto-webui-binary
+          path: artifacts/bin
 
       - name: Create Release
         uses: softprops/action-gh-release@v1
         with:
           files: |
-            artifacts/mosquitto-webui-deb/*.deb
-            artifacts/mosquitto-webui-binary/*.bin
+            artifacts/deb/*.deb
+            artifacts/bin/*.bin
