@@ -4,7 +4,7 @@ set -e
 apt-get update
 apt-get install -y build-essential cmake libssl-dev curl \
   libc-ares-dev uuid-dev pkg-config libsystemd-dev \
-  libcjson-dev xsltproc docbook-xsl python3-pip
+  libcjson-dev xsltproc docbook-xsl python3-pip libsqlite3-dev
 pip3 install --quiet --break-system-packages \
   flask flask-cors paho-mqtt websocket-client \
   bcrypt PyJWT pyinstaller
