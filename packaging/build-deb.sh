@@ -11,6 +11,7 @@ BUILD_DIR="/tmp/mosquitto-deb"
 PKG_NAME="mosquitto-webui"
 PKG_VERSION="${VERSION}-${WEBUI_VERSION}"
 ARCH=$(dpkg --print-architecture)
+OPT_BASE="/opt/mosquitto"
 
 echo "=========================================="
 echo " 打包 ${PKG_NAME} ${PKG_VERSION} (${ARCH})"
@@ -19,39 +20,40 @@ echo "=========================================="
 # 清理
 rm -rf "${BUILD_DIR}"
 mkdir -p "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/DEBIAN"
-mkdir -p "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/usr/local/sbin"
-mkdir -p "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/usr/local/share/mosquitto-webui"
-mkdir -p "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/etc/mosquitto"
-mkdir -p "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/var/log/mosquitto"
-mkdir -p "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/var/lib/mosquitto"
-mkdir -p "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/var/lib/mosquitto-webui"
+mkdir -p "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}${OPT_BASE}/sbin"
+mkdir -p "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}${OPT_BASE}/share/mosquitto-webui"
+mkdir -p "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}${OPT_BASE}/etc"
+mkdir -p "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}${OPT_BASE}/var/log/mosquitto"
+mkdir -p "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}${OPT_BASE}/var/lib/mosquitto"
+mkdir -p "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}${OPT_BASE}/var/lib/mosquitto-webui"
+mkdir -p "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}${OPT_BASE}/var/run/mosquitto"
 mkdir -p "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/etc/systemd/system"
 
 # 1. 复制 mosquitto 二进制
 echo "[1/8] 复制 mosquitto 二进制..."
-cp /usr/local/sbin/mosquitto \
-   "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/usr/local/sbin/mosquitto"
-chmod 755 "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/usr/local/sbin/mosquitto"
+cp ${OPT_BASE}/sbin/mosquitto \
+   "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}${OPT_BASE}/sbin/mosquitto"
+chmod 755 "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}${OPT_BASE}/sbin/mosquitto"
 
 # 2. 复制 Web UI 静态文件
 echo "[2/8] 复制 Web UI 文件..."
 cp -r webui/* \
-   "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/usr/local/share/mosquitto-webui/"
+   "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}${OPT_BASE}/share/mosquitto-webui/"
 
 # 3. 复制后端服务
 echo "[3/8] 复制后端服务..."
 cp backend/server.py \
-   "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/usr/local/share/mosquitto-webui/server.py"
+   "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}${OPT_BASE}/share/mosquitto-webui/server.py"
 cp backend/requirements.txt \
-   "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/usr/local/share/mosquitto-webui/requirements.txt"
+   "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}${OPT_BASE}/share/mosquitto-webui/requirements.txt"
 
 # 4. 配置文件
 echo "[4/8] 配置文件..."
-cat > "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/etc/mosquitto/mosquitto.conf" << 'EOF'
+cat > "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}${OPT_BASE}/etc/mosquitto.conf" << 'EOF'
 # Mosquitto 配置文件
-pid_file /var/run/mosquitto/mosquitto.pid
+pid_file /opt/mosquitto/var/run/mosquitto/mosquitto.pid
 persistence true
-persistence_location /var/lib/mosquitto/
+persistence_location /opt/mosquitto/var/lib/mosquitto/
 
 # MQTT 默认端口
 listener 1883
@@ -63,7 +65,7 @@ protocol websockets
 allow_anonymous true
 
 # 日志
-log_dest file /var/log/mosquitto/mosquitto.log
+log_dest file /opt/mosquitto/var/log/mosquitto/mosquitto.log
 log_dest stdout
 EOF
 
@@ -76,7 +78,7 @@ After=network.target
 
 [Service]
 Type=notify
-ExecStart=/usr/local/sbin/mosquitto -c /etc/mosquitto/mosquitto.conf
+ExecStart=${OPT_BASE}/sbin/mosquitto -c ${OPT_BASE}/etc/mosquitto.conf
 Restart=always
 RestartSec=5
 User=mosquitto
@@ -94,7 +96,7 @@ Requires=mosquitto.service
 
 [Service]
 Type=simple
-ExecStart=/usr/bin/python3 /usr/local/share/mosquitto-webui/server.py
+ExecStart=/usr/bin/python3 ${OPT_BASE}/share/mosquitto-webui/server.py
 Restart=always
 RestartSec=5
 
@@ -129,20 +131,21 @@ if ! id -u mosquitto &>/dev/null; then
 fi
 
 # 创建目录
-mkdir -p /var/run/mosquitto
-mkdir -p /var/log/mosquitto
-mkdir -p /var/lib/mosquitto
-mkdir -p /var/lib/mosquitto-webui
-chown -R mosquitto:mosquitto /var/run/mosquitto /var/log/mosquitto /var/lib/mosquitto
-chown -R mosquitto:mosquitto /var/lib/mosquitto-webui
+mkdir -p /opt/mosquitto/var/run/mosquitto
+mkdir -p /opt/mosquitto/var/log/mosquitto
+mkdir -p /opt/mosquitto/var/lib/mosquitto
+mkdir -p /opt/mosquitto/var/lib/mosquitto-webui
+chown -R mosquitto:mosquitto /opt/mosquitto/var/run/mosquitto /opt/mosquitto/var/log/mosquitto /opt/mosquitto/var/lib/mosquitto
+chown -R mosquitto:mosquitto /opt/mosquitto/var/lib/mosquitto-webui
+chown -R mosquitto:mosquitto /opt/mosquitto/etc
 
 # 安装 Python 依赖
-pip3 install -r /usr/local/share/mosquitto-webui/requirements.txt 2>/dev/null || true
+pip3 install -r /opt/mosquitto/share/mosquitto-webui/requirements.txt 2>/dev/null || true
 
 # 初始化 SQLite 数据库
 python3 -c "
 import sys
-sys.path.insert(0, '/usr/local/share/mosquitto-webui')
+sys.path.insert(0, '/opt/mosquitto/share/mosquitto-webui')
 import server
 server.init_db()
 " 2>/dev/null || true
@@ -183,4 +186,5 @@ echo ""
 echo "=========================================="
 echo " .deb 打包完成!"
 echo " 文件: ${BUILD_DIR}/../${PKG_NAME}_${PKG_VERSION}_${ARCH}.deb"
+echo " 安装路径: ${OPT_BASE}/"
 echo "=========================================="
