@@ -91,7 +91,7 @@ jobs:
         run: |
           STAGE=/tmp/mosquitto-bin/stage
           cd "${STAGE}/backend"
-          pyinstaller server.spec --distpath "${STAGE}" --workpath /tmp/build --specpath "${STAGE}/backend" --noconfirm
+          pyinstaller server.spec --distpath "${STAGE}" --workpath /tmp/build --noconfirm
 
           cd "${STAGE}"
           python3 -c "
