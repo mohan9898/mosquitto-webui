@@ -1,4 +1,3 @@
-# Multi-platform build
 name: Build Mosquitto WebUI
 
 on:
@@ -8,63 +7,72 @@ on:
   workflow_dispatch:
 
 jobs:
-  build-deb:
+  build-deb-amd64:
     runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        arch: [amd64, arm64]
     steps:
       - uses: actions/checkout@v4
-      - name: Setup QEMU
-        if: matrix.arch == 'arm64'
-        run: docker run --privileged --rm tonistiigi/binfmt --install arm64
-      - name: Build
+      - name: Compile
+        run: sudo ./build/compile-mosquitto.sh
+      - name: Package
         run: |
-          if [ "${{ matrix.arch }}" = "arm64" ]; then
-            docker run --rm --platform linux/arm64 -v "${GITHUB_WORKSPACE}:/workspace" -w /workspace ubuntu:24.04 bash build/build-deb-arm64.sh
-          else
-            sudo bash build/compile-mosquitto.sh
-            bash packaging/build-deb.sh
-            cp /tmp/mosquitto-webui_*.deb ./
-          fi
+          bash packaging/build-deb.sh
+          cp /tmp/mosquitto-webui_*.deb ./
       - name: Rename
-        run: |
-          for f in mosquitto-webui_*.deb; do
-            [ -f "$f" ] && mv "$f" "${f%.deb}_${{ matrix.arch }}.deb"
-          done
+        run: mv mosquitto-webui_*.deb mosquitto-webui_amd64.deb
       - name: Upload
         uses: actions/upload-artifact@v4
         with:
-          name: deb-${{ matrix.arch }}
-          path: mosquitto-webui_*.deb
+          name: deb-amd64
+          path: mosquitto-webui_amd64.deb
 
-  build-binary:
+  build-deb-arm64:
     runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        arch: [amd64, arm64]
     steps:
       - uses: actions/checkout@v4
       - name: Setup QEMU
-        if: matrix.arch == 'arm64'
         run: docker run --privileged --rm tonistiigi/binfmt --install arm64
       - name: Build
-        run: |
-          if [ "${{ matrix.arch }}" = "arm64" ]; then
-            docker run --rm --platform linux/arm64 -v "${GITHUB_WORKSPACE}:/workspace" -w /workspace ubuntu:24.04 bash build/build-binary-arm64.sh
-          else
-            bash build/build-binary-amd64.sh
-          fi
+        run: docker run --rm --platform linux/arm64 -v "${GITHUB_WORKSPACE}:/workspace" -w /workspace ubuntu:24.04 bash build/build-deb-arm64.sh
       - name: Rename
-        run: mv mosquitto-webui.bin "mosquitto-webui_${{ matrix.arch }}.bin"
+        run: mv mosquitto-webui_*.deb mosquitto-webui_arm64.deb
       - name: Upload
         uses: actions/upload-artifact@v4
         with:
-          name: binary-${{ matrix.arch }}
-          path: mosquitto-webui_*.bin
+          name: deb-arm64
+          path: mosquitto-webui_arm64.deb
+
+  build-binary-amd64:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: bash build/build-binary-amd64.sh
+      - name: Rename
+        run: mv mosquitto-webui.bin mosquitto-webui_amd64.bin
+      - name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: binary-amd64
+          path: mosquitto-webui_amd64.bin
+
+  build-binary-arm64:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup QEMU
+        run: docker run --privileged --rm tonistiigi/binfmt --install arm64
+      - name: Build
+        run: docker run --rm --platform linux/arm64 -v "${GITHUB_WORKSPACE}:/workspace" -w /workspace ubuntu:24.04 bash build/build-binary-arm64.sh
+      - name: Rename
+        run: mv mosquitto-webui.bin mosquitto-webui_arm64.bin
+      - name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: binary-arm64
+          path: mosquitto-webui_arm64.bin
 
   release:
-    needs: [build-deb, build-binary]
+    needs: [build-deb-amd64, build-deb-arm64, build-binary-amd64, build-binary-arm64]
     runs-on: ubuntu-latest
     if: startsWith(github.ref, 'refs/tags/')
     permissions:
