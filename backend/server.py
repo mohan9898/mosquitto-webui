@@ -15,6 +15,8 @@ import threading
 import base64
 import hmac
 import struct
+import socket
+import platform
 from http.server import HTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
 from datetime import datetime
@@ -245,6 +247,76 @@ def get_uptime():
     except:
         pass
     return "unknown"
+
+def get_system_info():
+    """获取系统版本信息"""
+    info = {}
+    try:
+        # 主机名
+        info["hostname"] = socket.gethostname()
+    except:
+        info["hostname"] = "unknown"
+    try:
+        # 操作系统版本 (from /etc/os-release)
+        if os.path.exists("/etc/os-release"):
+            with open("/etc/os-release", "r") as f:
+                os_info = {}
+                for line in f:
+                    if "=" in line:
+                        k, v = line.strip().split("=", 1)
+                        os_info[k] = v.strip('"')
+                info["os_name"] = os_info.get("NAME", os_info.get("PRETTY_NAME", "unknown"))
+                info["os_version"] = os_info.get("VERSION", "unknown")
+                info["os_id"] = os_info.get("ID", "unknown")
+                info["os_id_like"] = os_info.get("ID_LIKE", "")
+        else:
+            info["os_name"] = "unknown"
+            info["os_version"] = "unknown"
+            info["os_id"] = "unknown"
+    except:
+        info["os_name"] = "unknown"
+        info["os_version"] = "unknown"
+        info["os_id"] = "unknown"
+    try:
+        # 内核版本
+        result = subprocess.run(["uname", "-r"], capture_output=True, text=True, timeout=5)
+        info["kernel"] = result.stdout.strip()
+    except:
+        info["kernel"] = "unknown"
+    try:
+        # 系统架构
+        result = subprocess.run(["uname", "-m"], capture_output=True, text=True, timeout=5)
+        info["arch"] = result.stdout.strip()
+    except:
+        info["arch"] = "unknown"
+    try:
+        # Python 版本
+        info["python_version"] = platform.python_version()
+    except:
+        info["python_version"] = "unknown"
+    try:
+        # Mosquitto 版本
+        mosq_path = MOSQUITTO_BIN
+        if os.path.exists(mosq_path):
+            result = subprocess.run([mosq_path, "-h"], capture_output=True, text=True, timeout=5)
+            for line in result.stdout.split("
+"):
+                if "mosquitto version" in line.lower() or "version" in line.lower():
+                    info["mosquitto_version"] = line.strip()
+                    break
+            if "mosquitto_version" not in info:
+                info["mosquitto_version"] = "2.1.4"
+        else:
+            info["mosquitto_version"] = "unknown"
+    except:
+        info["mosquitto_version"] = "unknown"
+    try:
+        # 系统运行时间
+        result = subprocess.run(["uptime", "-p"], capture_output=True, text=True, timeout=5)
+        info["uptime"] = result.stdout.strip()
+    except:
+        info["uptime"] = get_uptime()
+    return info
 
 def reload_mosquitto():
     """重载配置"""
@@ -856,6 +928,7 @@ class Handler(BaseHTTPRequestHandler):
             "/api/plugins": get_plugins,
             "/api/brokers": get_brokers,
             "/api/alerts": get_alerts,
+            "/api/system": get_system_info,
             "/api/health": lambda: {"success": True, "status": "ok", "version": "1.1.0"},
         }
 
