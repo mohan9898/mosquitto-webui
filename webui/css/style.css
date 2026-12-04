@@ -583,6 +583,44 @@ h3 {
     white-space: pre-wrap;
 }
 
+/* ============ 用户管理 ============ */
+.user-form {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin-bottom: 16px;
+}
+
+.user-form .form-group {
+    max-width: 400px;
+}
+
+/* ============ 桥接管理 ============ */
+.bridge-form {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin-bottom: 16px;
+}
+
+.bridge-form .form-group {
+    max-width: 400px;
+}
+
+/* ============ 动态安全 ============ */
+.security-status {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+}
+
+/* ============ 备份恢复 ============ */
+.backup-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
 /* ============ 滚动条 ============ */
 ::-webkit-scrollbar {
     width: 6px;
