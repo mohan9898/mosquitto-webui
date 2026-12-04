@@ -45,7 +45,6 @@ jobs:
           mkdir build && cd build
           cmake .. \
             -DCMAKE_INSTALL_PREFIX=/tmp/mosquitto-bin/stage \
-            -DCMAKE_INSTALL_SYSCONFDIR=/etc \
             -DWITH_TLS=ON \
             -DWITH_SRV=ON \
             -DWITH_WEBSOCKETS=ON \
