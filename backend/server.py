@@ -22,9 +22,9 @@ from datetime import datetime
 # ============ 配置 ============
 HOST = "0.0.0.0"
 PORT = 8080
-MOSQUITTO_CONF = "/etc/mosquitto/mosquitto.conf"
-MOSQUITTO_BIN = "/usr/local/sbin/mosquitto"
-DB_PATH = "/var/lib/mosquitto-webui/webui.db"
+MOSQUITTO_CONF = "/opt/mosquitto/etc/mosquitto.conf"
+MOSQUITTO_BIN = "/opt/mosquitto/sbin/mosquitto"
+DB_PATH = "/opt/mosquitto/var/lib/mosquitto-webui/webui.db"
 JWT_SECRET = "mosquitto-webui-secret-2026-change-me"
 JWT_EXPIRE_HOURS = 24
 
@@ -310,7 +310,7 @@ def get_stats():
         return {"success": False, "message": str(e)}
 
 # ============ 用户管理 (mosquitto) ============
-PASSWD_FILE = "/etc/mosquitto/passwd"
+PASSWD_FILE = "/opt/mosquitto/etc/passwd"
 
 def get_users():
     """获取用户列表"""
@@ -374,7 +374,7 @@ def get_connections():
         return {"success": False, "message": str(e)}
 
 # ============ 桥接管理 ============
-BRIDGE_CONF = "/etc/mosquitto/bridges"
+BRIDGE_CONF = "/opt/mosquitto/etc/bridges"
 
 def get_bridges():
     """获取桥接列表"""
@@ -416,7 +416,7 @@ def delete_bridge(name):
         return {"success": False, "message": str(e)}
 
 # ============ 动态安全 ============
-SECURITY_DB = "/var/lib/mosquitto/dynamic-security.json"
+SECURITY_DB = "/opt/mosquitto/var/lib/mosquitto/dynamic-security.json"
 
 def get_security_status():
     """获取安全状态"""
@@ -529,7 +529,7 @@ def export_backup(type):
         if type in ("config", "all"):
             files.append(MOSQUITTO_CONF)
         if type in ("data", "all"):
-            files.append("/var/lib/mosquitto")
+            files.append("/opt/mosquitto/var/lib/mosquitto")
         if type in ("config", "all"):
             files.append(PASSWD_FILE)
 
