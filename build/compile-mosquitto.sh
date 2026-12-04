@@ -78,8 +78,43 @@ make install
 
 # 6. 安装配置文件
 echo "[6/7] 安装配置文件..."
-mkdir -p /opt/mosquitto/etc
-cp "${WORKDIR}/${SRCDIR}/mosquitto.conf" /opt/mosquitto/etc/mosquitto.conf
+mkdir -p /opt/mosquitto/etc/certs
+
+# 生成自签名 TLS 证书
+openssl req -x509 -nodes -days 3650 -newkey rsa:2048 \
+    -keyout /opt/mosquitto/etc/certs/server.key \
+    -out /opt/mosquitto/etc/certs/server.crt \
+    -subj "/CN=mosquitto-webui" 2>/dev/null
+chmod 600 /opt/mosquitto/etc/certs/server.key
+chmod 644 /opt/mosquitto/etc/certs/server.crt
+
+cat > /opt/mosquitto/etc/mosquitto.conf << 'CONF'
+# Mosquitto 配置文件
+pid_file /opt/mosquitto/var/run/mosquitto/mosquitto.pid
+persistence true
+persistence_location /opt/mosquitto/var/lib/mosquitto/
+
+# MQTT 明文端口
+listener 1883
+allow_anonymous true
+
+# MQTT over TLS 端口
+listener 8883
+protocol mqtt
+certfile /opt/mosquitto/etc/certs/server.crt
+keyfile /opt/mosquitto/etc/certs/server.key
+tls_version tlsv1.2
+allow_anonymous true
+
+# WebSocket 端口
+listener 8080
+protocol websockets
+allow_anonymous true
+
+# 日志
+log_dest file /opt/mosquitto/var/log/mosquitto/mosquitto.log
+log_dest stdout
+CONF
 cp "${WORKDIR}/${SRCDIR}/aclfile.example" /opt/mosquitto/etc/aclfile.example 2>/dev/null || true
 
 # 7. 创建系统服务
