@@ -35,10 +35,10 @@ make install
 
 STAGE=/tmp/mosquitto-bin/stage
 mkdir -p "${STAGE}/webui"
-cp -r webui/* "${STAGE}/webui/"
+cp -r "${WORKSPACE}/webui/*" "${STAGE}/webui/"
 mkdir -p "${STAGE}/backend"
-cp backend/server.py "${STAGE}/backend/server.py"
-cp backend/requirements.txt "${STAGE}/backend/requirements.txt"
+cp "${WORKSPACE}/backend/server.py" "${STAGE}/backend/server.py"
+cp "${WORKSPACE}/backend/requirements.txt" "${STAGE}/backend/requirements.txt"
 cd "${STAGE}/backend"
 
 python3 << 'PYEOF'
