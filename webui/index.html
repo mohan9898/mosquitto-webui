@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mosquitto MQTT 控制台</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <div class="app">
+        <!-- 侧边栏 -->
+        <aside class="sidebar">
+            <div class="logo">
+                <span class="logo-icon">📡</span>
+                <span class="logo-text">Mosquitto 控制台</span>
+            </div>
+            <nav class="nav">
+                <a href="#" class="nav-item active" data-page="dashboard">
+                    <span class="nav-icon">📊</span> 仪表盘
+                </a>
+                <a href="#" class="nav-item" data-page="config">
+                    <span class="nav-icon">⚙️</span> 配置管理
+                </a>
+                <a href="#" class="nav-item" data-page="topics">
+                    <span class="nav-icon">📡</span> 主题监控
+                </a>
+                <a href="#" class="nav-item" data-page="publish">
+                    <span class="nav-icon">📤</span> 消息发布
+                </a>
+                <a href="#" class="nav-item" data-page="listeners">
+                    <span class="nav-icon">🔌</span> 监听端口
+                </a>
+                <a href="#" class="nav-item" data-page="system">
+                    <span class="nav-icon">🖥️</span> 系统控制
+                </a>
+                <a href="#" class="nav-item" data-page="logs">
+                    <span class="nav-icon">📋</span> 日志查看
+                </a>
+                <a href="#" class="nav-item" data-page="stats">
+                    <span class="nav-icon">📈</span> 统计信息
+                </a>
+            </nav>
+            <div class="sidebar-footer">
+                <div class="status-indicator" id="statusIndicator">
+                    <span class="status-dot" id="statusDot"></span>
+                    <span id="statusText">检测中...</span>
+                </div>
+            </div>
+        </aside>
+
+        <!-- 主内容区 -->
+        <main class="main">
+            <!-- 仪表盘 -->
+            <div class="page active" id="page-dashboard">
+                <h1>仪表盘</h1>
+                <div class="dashboard-grid">
+                    <div class="card stat-card">
+                        <div class="stat-label">运行状态</div>
+                        <div class="stat-value" id="dashStatus">--</div>
+                        <div class="stat-sub" id="dashUptime">--</div>
+                    </div>
+                    <div class="card stat-card">
+                        <div class="stat-label">监听端口</div>
+                        <div class="stat-value" id="dashListeners">--</div>
+                        <div class="stat-sub">TCP / WebSocket</div>
+                    </div>
+                    <div class="card stat-card">
+                        <div class="stat-label">客户端连接</div>
+                        <div class="stat-value" id="dashClients">--</div>
+                        <div class="stat-sub">当前在线</div>
+                    </div>
+                    <div class="card stat-card">
+                        <div class="stat-label">消息速率</div>
+                        <div class="stat-value" id="dashRate">--</div>
+                        <div class="stat-sub">条/秒</div>
+                    </div>
+                </div>
+                <div class="card">
+                    <h3>快速操作</h3>
+                    <div class="quick-actions">
+                        <button class="btn btn-primary" onclick="api.restart()">🔄 重启服务</button>
+                        <button class="btn btn-primary" onclick="api.reload()">🔁 重载配置</button>
+                        <button class="btn btn-secondary" onclick="navigate('config')">⚙️ 编辑配置</button>
+                        <button class="btn btn-secondary" onclick="navigate('topics')">📡 监控主题</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 配置管理 -->
+            <div class="page" id="page-config">
+                <h1>配置管理</h1>
+                <div class="card">
+                    <div class="card-header">
+                        <h3>mosquitto.conf</h3>
+                        <div class="card-actions">
+                            <button class="btn btn-sm" onclick="api.loadConfig()">📂 加载配置</button>
+                            <button class="btn btn-sm btn-primary" onclick="api.saveConfig()">💾 保存配置</button>
+                            <button class="btn btn-sm btn-warning" onclick="api.reload()">🔁 保存并重载</button>
+                        </div>
+                    </div>
+                    <div class="config-editor">
+                        <div class="config-info" id="configInfo">加载中...</div>
+                        <textarea id="configEditor" class="code-editor" spellcheck="false"></textarea>
+                    </div>
+                </div>
+                <div class="card">
+                    <h3>配置参考</h3>
+                    <div class="config-reference">
+                        <div class="ref-item"><code>listener 1883</code> — MQTT 默认端口</div>
+                        <div class="ref-item"><code>listener 8080</code> — WebSocket 端口</div>
+                        <div class="ref-item"><code>allow_anonymous true</code> — 允许匿名</div>
+                        <div class="ref-item"><code>password_file /etc/mosquitto/passwd</code> — 密码文件</div>
+                        <div class="ref-item"><code>acl_file /etc/mosquitto/acl</code> — ACL 权限</div>
+                        <div class="ref-item"><code>persistence true</code> — 持久化消息</div>
+                        <div class="ref-item"><code>log_dest file /var/log/mosquitto/mosquitto.log</code> — 日志</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 主题监控 -->
+            <div class="page" id="page-topics">
+                <h1>主题监控</h1>
+                <div class="card">
+                    <div class="topic-input">
+                        <input type="text" id="topicInput" placeholder="输入主题 (如: home/sensor/#)" />
+                        <button class="btn btn-primary" onclick="topics.subscribe()">📡 订阅</button>
+                        <button class="btn btn-secondary" onclick="topics.unsubscribe()">❌ 取消订阅</button>
+                    </div>
+                    <div class="topic-list" id="topicList">
+                        <div class="topic-item">
+                            <span class="topic-name">暂无订阅主题</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="card">
+                    <h3>消息流</h3>
+                    <div class="message-stream" id="messageStream">
+                        <div class="message-empty">等待消息...</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 消息发布 -->
+            <div class="page" id="page-publish">
+                <h1>消息发布</h1>
+                <div class="card">
+                    <div class="publish-form">
+                        <div class="form-group">
+                            <label>主题 (Topic)</label>
+                            <input type="text" id="pubTopic" placeholder="如: home/light/set" />
+                        </div>
+                        <div class="form-group">
+                            <label>QoS 等级</label>
+                            <select id="pubQoS">
+                                <option value="0">QoS 0 - 最多一次</option>
+                                <option value="1" selected>QoS 1 - 至少一次</option>
+                                <option value="2">QoS 2 - 恰好一次</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>消息内容</label>
+                            <textarea id="pubPayload" rows="4" placeholder='{"power": true}'></textarea>
+                        </div>
+                        <div class="form-group form-row">
+                            <label class="checkbox-label">
+                                <input type="checkbox" id="pubRetain" /> 保留消息
+                            </label>
+                        </div>
+                        <button class="btn btn-primary" onclick="publish.send()">📤 发布消息</button>
+                    </div>
+                </div>
+                <div class="card">
+                    <h3>发布历史</h3>
+                    <div class="history-list" id="pubHistory">
+                        <div class="history-empty">暂无发布记录</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 监听端口 -->
+            <div class="page" id="page-listeners">
+                <h1>监听端口</h1>
+                <div class="card">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>端口</th>
+                                <th>协议</th>
+                                <th>配置行</th>
+                                <th>状态</th>
+                            </tr>
+                        </thead>
+                        <tbody id="listenerTable">
+                            <tr><td colspan="4" class="empty">暂无监听端口</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- 系统控制 -->
+            <div class="page" id="page-system">
+                <h1>系统控制</h1>
+                <div class="card">
+                    <h3>服务控制</h3>
+                    <div class="system-controls">
+                        <button class="btn btn-primary" onclick="api.restart()">🔄 重启 Mosquitto</button>
+                        <button class="btn btn-primary" onclick="api.reload()">🔁 重载配置</button>
+                        <button class="btn btn-danger" onclick="api.stop()">⏹️ 停止服务</button>
+                        <button class="btn btn-success" onclick="api.start()">▶️ 启动服务</button>
+                    </div>
+                </div>
+                <div class="card">
+                    <h3>系统信息</h3>
+                    <div class="info-grid" id="systemInfo">
+                        <div class="info-item"><span>主机名</span><span id="sysHostname">--</span></div>
+                        <div class="info-item"><span>系统</span><span id="sysOS">--</span></div>
+                        <div class="info-item"><span>运行时间</span><span id="sysUptime">--</span></div>
+                        <div class="info-item"><span>Mosquitto 版本</span><span id="sysVersion">--</span></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 日志查看 -->
+            <div class="page" id="page-logs">
+                <h1>日志查看</h1>
+                <div class="card">
+                    <div class="card-header">
+                        <h3>Mosquitto 日志</h3>
+                        <div class="card-actions">
+                            <button class="btn btn-sm" onclick="logs.refresh()">🔄 刷新</button>
+                            <button class="btn btn-sm" onclick="logs.clear()">🗑️ 清空</button>
+                        </div>
+                    </div>
+                    <div class="log-viewer" id="logViewer">
+                        <div class="log-empty">暂无日志</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 统计信息 -->
+            <div class="page" id="page-stats">
+                <h1>统计信息</h1>
+                <div class="stats-grid">
+                    <div class="card stat-card">
+                        <div class="stat-label">总连接数</div>
+                        <div class="stat-value" id="statTotal">--</div>
+                    </div>
+                    <div class="card stat-card">
+                        <div class="stat-label">当前连接</div>
+                        <div class="stat-value" id="statCurrent">--</div>
+                    </div>
+                    <div class="card stat-card">
+                        <div class="stat-label">总消息数</div>
+                        <div class="stat-value" id="statMessages">--</div>
+                    </div>
+                    <div class="card stat-card">
+                        <div class="stat-label">丢弃消息</div>
+                        <div class="stat-value" id="statDropped">--</div>
+                    </div>
+                </div>
+                <div class="card">
+                    <h3>详细统计</h3>
+                    <pre class="code-block" id="statsDetail">加载中...</pre>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <script src="js/app.js"></script>
+</body>
+</html>
