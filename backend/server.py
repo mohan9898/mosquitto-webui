@@ -3,13 +3,18 @@
 """
 Mosquitto Web UI 后端服务
 提供 REST API 供前端控制面板调用
+包含 SQLite 数据库 + JWT 登录认证
 """
 import os
 import json
+import sqlite3
+import hashlib
 import subprocess
-import socket
 import time
 import threading
+import base64
+import hmac
+import struct
 from http.server import HTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
 from datetime import datetime
@@ -19,11 +24,199 @@ HOST = "0.0.0.0"
 PORT = 8080
 MOSQUITTO_CONF = "/etc/mosquitto/mosquitto.conf"
 MOSQUITTO_BIN = "/usr/local/sbin/mosquitto"
-MOSQUITTO_PID_FILE = "/var/run/mosquitto/mosquitto.pid"
+DB_PATH = "/var/lib/mosquitto-webui/webui.db"
+JWT_SECRET = "mosquitto-webui-secret-2026-change-me"
+JWT_EXPIRE_HOURS = 24
 
-# 订阅的 MQTT 客户端 (用于实时消息转发)
-mqtt_clients = []
-mqtt_lock = threading.Lock()
+# ============ SQLite 数据库 ============
+def get_db():
+    """获取数据库连接"""
+    os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+def init_db():
+    """初始化数据库表"""
+    conn = get_db()
+    c = conn.cursor()
+
+    c.execute("""
+        CREATE TABLE IF NOT EXISTS users (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            username TEXT UNIQUE NOT NULL,
+            password_hash TEXT NOT NULL,
+            salt TEXT NOT NULL,
+            role TEXT DEFAULT 'admin',
+            created_at TEXT DEFAULT (datetime('now')),
+            updated_at TEXT DEFAULT (datetime('now'))
+        )
+    """)
+
+    c.execute("""
+        CREATE TABLE IF NOT EXISTS settings (
+            key TEXT PRIMARY KEY,
+            value TEXT,
+            updated_at TEXT DEFAULT (datetime('now'))
+        )
+    """)
+
+    c.execute("""
+        CREATE TABLE IF NOT EXISTS operation_logs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            username TEXT,
+            action TEXT,
+            detail TEXT,
+            created_at TEXT DEFAULT (datetime('now'))
+        )
+    """)
+
+    # 检查是否有用户，没有则创建默认 admin
+    c.execute("SELECT COUNT(*) FROM users")
+    if c.fetchone()[0] == 0:
+        salt = os.urandom(16).hex()
+        password = "admin123"
+        # 简单哈希 (生产环境用 bcrypt)
+        pw_hash = hashlib.sha256((password + salt).encode()).hexdigest()
+        c.execute("INSERT INTO users (username, password_hash, salt, role) VALUES (?, ?, ?, 'admin')",
+                  ("admin", pw_hash, salt))
+
+    conn.commit()
+    conn.close()
+    print("[DB] 数据库初始化完成，默认账号: admin / admin123")
+
+# ============ 密码工具 ============
+def hash_password(password, salt):
+    """密码哈希"""
+    return hashlib.sha256((password + salt).encode()).hexdigest()
+
+def verify_password(password, salt, hash):
+    """验证密码"""
+    return hash_password(password, salt) == hash
+
+# ============ JWT 工具 ============
+def jwt_encode(payload):
+    """生成 JWT token"""
+    header = base64.urlsafe_b64encode(json.dumps({"alg": "HS256", "typ": "JWT"}).encode()).decode().rstrip("=")
+    payload["exp"] = int(time.time()) + JWT_EXPIRE_HOURS * 3600
+    payload_b64 = base64.urlsafe_b64encode(json.dumps(payload).encode()).decode().rstrip("=")
+    signing_input = f"{header}.{payload_b64}"
+    sig = hmac.new(JWT_SECRET.encode(), signing_input.encode(), hashlib.sha256).hexdigest()
+    return f"{header}.{payload_b64}.{sig}"
+
+def jwt_decode(token):
+    """解析 JWT token"""
+    try:
+        parts = token.split(".")
+        if len(parts) != 3:
+            return None
+        header, payload_b64, sig = parts
+        signing_input = f"{header}.{payload_b64}"
+        expected_sig = hmac.new(JWT_SECRET.encode(), signing_input.encode(), hashlib.sha256).hexdigest()
+        if not hmac.compare_digest(sig, expected_sig):
+            return None
+        payload = json.loads(base64.urlsafe_b64decode(payload_b64 + "=="))
+        if payload.get("exp", 0) < time.time():
+            return None
+        return payload
+    except Exception:
+        return None
+
+# ============ 认证中间件 ============
+PUBLIC_PATHS = ["/api/auth/login", "/api/auth/register", "/api/auth/check"]
+
+def require_auth(handler):
+    """检查 JWT token"""
+    auth = handler.headers.get("Authorization", "")
+    if auth.startswith("Bearer "):
+        token = auth[7:]
+        payload = jwt_decode(token)
+        if payload:
+            return payload
+    return None
+
+# ============ 认证 API ============
+def api_login(username, password):
+    """登录"""
+    conn = get_db()
+    c = conn.cursor()
+    c.execute("SELECT * FROM users WHERE username = ?", (username,))
+    user = c.fetchone()
+    conn.close()
+
+    if not user:
+        return {"success": False, "message": "用户名或密码错误"}
+
+    if not verify_password(password, user["salt"], user["password_hash"]):
+        return {"success": False, "message": "用户名或密码错误"}
+
+    token = jwt_encode({"user_id": user["id"], "username": user["username"], "role": user["role"]})
+    return {"success": True, "token": token, "username": user["username"], "role": user["role"]}
+
+def api_register(username, password):
+    """注册 (首次注册后锁定)"""
+    conn = get_db()
+    c = conn.cursor()
+    c.execute("SELECT COUNT(*) FROM users")
+    count = c.fetchone()[0]
+    if count > 0:
+        conn.close()
+        return {"success": False, "message": "系统已初始化，不允许注册新用户"}
+
+    salt = os.urandom(16).hex()
+    pw_hash = hash_password(password, salt)
+    c.execute("INSERT INTO users (username, password_hash, salt) VALUES (?, ?, ?)",
+              (username, pw_hash, salt))
+    conn.commit()
+    conn.close()
+    return {"success": True, "message": "注册成功，请登录"}
+
+def api_change_password(old_password, new_password):
+    """修改密码"""
+    conn = get_db()
+    c = conn.cursor()
+    c.execute("SELECT * FROM users WHERE username = ?", ("admin",))
+    user = c.fetchone()
+    if not user:
+        conn.close()
+        return {"success": False, "message": "用户不存在"}
+
+    if not verify_password(old_password, user["salt"], user["password_hash"]):
+        conn.close()
+        return {"success": False, "message": "旧密码错误"}
+
+    salt = os.urandom(16).hex()
+    pw_hash = hash_password(new_password, salt)
+    c.execute("UPDATE users SET password_hash = ?, salt = ?, updated_at = datetime('now') WHERE username = 'admin'",
+              (pw_hash, salt))
+    conn.commit()
+    conn.close()
+    return {"success": True, "message": "密码修改成功"}
+
+def api_check_auth():
+    """检查认证状态"""
+    return {"success": True, "message": "认证系统正常"}
+
+def api_get_settings():
+    """获取设置"""
+    conn = get_db()
+    c = conn.cursor()
+    c.execute("SELECT key, value FROM settings")
+    rows = c.fetchall()
+    conn.close()
+    settings = {row["key"]: row["value"] for row in rows}
+    return {"success": True, "settings": settings}
+
+def api_save_settings(settings):
+    """保存设置"""
+    conn = get_db()
+    c = conn.cursor()
+    for key, value in settings.items():
+        c.execute("INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?, ?, datetime('now'))",
+                  (key, str(value)))
+    conn.commit()
+    conn.close()
+    return {"success": True, "message": "设置已保存"}
 
 # ============ 工具函数 ============
 def get_mosquitto_status():
@@ -87,14 +280,6 @@ def save_config(new_config):
     except Exception as e:
         return {"success": False, "message": str(e)}
 
-def get_connections():
-    """获取连接信息"""
-    try:
-        result = subprocess.run([MOSQUITTO_BIN, "-h"], capture_output=True, text=True, timeout=5)
-        return {"success": True, "help": result.stdout}
-    except Exception as e:
-        return {"success": False, "message": str(e)}
-
 def get_listeners():
     """获取监听端口"""
     try:
@@ -115,10 +300,6 @@ def get_listeners():
     except Exception as e:
         return {"success": False, "message": str(e)}
 
-def get_subscriptions():
-    """获取订阅信息 (来自 mosquitto_sub 输出)"""
-    return {"success": True, "subscriptions": []}
-
 def get_stats():
     """获取统计信息"""
     try:
@@ -128,7 +309,7 @@ def get_stats():
     except Exception as e:
         return {"success": False, "message": str(e)}
 
-# ============ 用户管理 ============
+# ============ 用户管理 (mosquitto) ============
 PASSWD_FILE = "/etc/mosquitto/passwd"
 
 def get_users():
@@ -386,16 +567,36 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(text.encode("utf-8"))
 
+    def _read_body(self):
+        content_length = int(self.headers.get("Content-Length", 0))
+        body = self.rfile.read(content_length).decode("utf-8") if content_length else "{}"
+        try:
+            return json.loads(body)
+        except:
+            return {}
+
     def do_GET(self):
         parsed = urlparse(self.path)
         path = parsed.path
-        params = parse_qs(parsed.query)
+
+        # 公开路由 (不需要认证)
+        if path in PUBLIC_PATHS or path.startswith("/api/auth/"):
+            if path == "/api/auth/check":
+                self._json_response(api_check_auth())
+            else:
+                self._json_response({"error": "Not found"}, 404)
+            return
+
+        # 需要认证的路由
+        auth = require_auth(self)
+        if not auth:
+            self._json_response({"success": False, "message": "未登录"}, 401)
+            return
 
         routes = {
             "/api/status": get_mosquitto_status,
             "/api/config": get_config,
             "/api/listeners": get_listeners,
-            "/api/subscriptions": get_subscriptions,
             "/api/stats": get_stats,
             "/api/users": get_users,
             "/api/connections": get_connections,
@@ -403,12 +604,11 @@ class Handler(BaseHTTPRequestHandler):
             "/api/security": get_security_status,
             "/api/security/roles": get_security_roles,
             "/api/backups": get_backups,
+            "/api/settings": api_get_settings,
         }
 
         if path in routes:
             self._json_response(routes[path]())
-        elif path == "/api/ws/clients":
-            self._json_response({"clients": []})
         else:
             self._json_response({"error": "Not found"}, 404)
 
@@ -416,12 +616,27 @@ class Handler(BaseHTTPRequestHandler):
         parsed = urlparse(self.path)
         path = parsed.path
 
-        content_length = int(self.headers.get("Content-Length", 0))
-        body = self.rfile.read(content_length).decode("utf-8") if content_length else "{}"
-        try:
-            data = json.loads(body)
-        except:
-            data = {}
+        # 公开路由
+        if path == "/api/auth/login":
+            data = self._read_body()
+            self._json_response(api_login(data.get("username", ""), data.get("password", "")))
+            return
+        elif path == "/api/auth/register":
+            data = self._read_body()
+            self._json_response(api_register(data.get("username", ""), data.get("password", "")))
+            return
+        elif path == "/api/auth/change-password":
+            data = self._read_body()
+            self._json_response(api_change_password(data.get("old_password", ""), data.get("new_password", "")))
+            return
+
+        # 需要认证的路由
+        auth = require_auth(self)
+        if not auth:
+            self._json_response({"success": False, "message": "未登录"}, 401)
+            return
+
+        data = self._read_body()
 
         if path == "/api/restart":
             self._json_response(restart_mosquitto())
@@ -459,19 +674,19 @@ class Handler(BaseHTTPRequestHandler):
             self._json_response(restore_backup())
         elif path == "/api/backup/all/restore":
             self._json_response(restore_backup())
+        elif path == "/api/settings":
+            self._json_response(api_save_settings(data.get("settings", {})))
         else:
             self._json_response({"error": "Not found"}, 404)
-
-    def do_OPTIONS(self):
-        self.send_response(204)
-        self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type")
-        self.end_headers()
 
     def do_DELETE(self):
         parsed = urlparse(self.path)
         path = parsed.path
+
+        auth = require_auth(self)
+        if not auth:
+            self._json_response({"success": False, "message": "未登录"}, 401)
+            return
 
         if path.startswith("/api/users/"):
             username = path.split("/")[-1]
@@ -485,9 +700,19 @@ class Handler(BaseHTTPRequestHandler):
         else:
             self._json_response({"error": "Not found"}, 404)
 
+    def do_OPTIONS(self):
+        self.send_response(204)
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization")
+        self.end_headers()
+
 # ============ 启动 ============
 if __name__ == "__main__":
+    init_db()
     print(f"Mosquitto Web UI 后端启动于 http://{HOST}:{PORT}")
+    print(f"数据库: {DB_PATH}")
+    print(f"默认账号: admin / admin123 (首次登录后请修改密码)")
     server = HTTPServer((HOST, PORT), Handler)
     try:
         server.serve_forever()
