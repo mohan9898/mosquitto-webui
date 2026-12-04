@@ -142,8 +142,11 @@ if ! id -u mosquitto &>/dev/null; then
 fi
 chown -R mosquitto:mosquitto /opt/mosquitto/etc
 
-systemctl daemon-reload
-systemctl enable mosquitto
+# Only run systemctl if available (not in Docker container)
+if command -v systemctl &>/dev/null; then
+    systemctl daemon-reload
+    systemctl enable mosquitto
+fi
 
 echo ""
 echo "=========================================="
