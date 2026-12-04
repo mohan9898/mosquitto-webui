@@ -117,4 +117,4 @@ echo '#!/bin/bash' > mosquitto-webui.bin
 echo 'SKIP_LINES=1' >> mosquitto-webui.bin
 cat /tmp/payload.tar.gz >> mosquitto-webui.bin
 chmod +x mosquitto-webui.bin
-cp mosquitto-webui.bin ./
+cp mosquitto-webui.bin "/"
