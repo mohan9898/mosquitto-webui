@@ -152,6 +152,9 @@ jobs:
           cat /tmp/payload.tar.gz >> mosquitto-webui.bin
           chmod +x mosquitto-webui.bin
 
+      - name: Copy binary to workspace
+        run: cp /tmp/mosquitto-bin/stage/mosquitto-webui.bin ./mosquitto-webui.bin
+
       - name: Upload binary artifact
         uses: actions/upload-artifact@v4
         with:
