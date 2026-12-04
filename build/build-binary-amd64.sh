@@ -1,4 +1,4 @@
-cd "."
+WORKSPACE="$(pwd)"
 #!/bin/bash
 # Amd64 binary build script (runs natively on ubuntu-latest)
 set -e
