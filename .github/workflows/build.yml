@@ -36,7 +36,7 @@ jobs:
       - name: Compile Mosquitto (static)
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential cmake libssl-dev libc-ares-dev uuid-dev pkg-config libsystemd-dev xsltproc docbook-xsl
+          sudo apt-get install -y build-essential cmake libssl-dev libc-ares-dev uuid-dev pkg-config libsystemd-dev libcjson-dev xsltproc docbook-xsl
           mkdir -p /tmp/mosquitto-bin/stage
           cd /tmp/mosquitto-bin
           curl -fsSL "https://mosquitto.org/files/source/mosquitto-2.1.4.tar.gz" -o mosquitto.tar.gz
