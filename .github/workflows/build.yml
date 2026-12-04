@@ -36,13 +36,29 @@ jobs:
       - name: Compile Mosquitto (static)
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential libssl-dev libc-ares-dev uuid-dev libwebsockets-dev libuv1-dev pkg-config
+          sudo apt-get install -y build-essential cmake libssl-dev libc-ares-dev uuid-dev pkg-config libsystemd-dev xsltproc docbook-xsl
           mkdir -p /tmp/mosquitto-bin/stage
           cd /tmp/mosquitto-bin
           curl -fsSL "https://mosquitto.org/files/source/mosquitto-2.1.4.tar.gz" -o mosquitto.tar.gz
           tar xzf mosquitto.tar.gz
           cd mosquitto-2.1.4
-          ./configure --prefix=/tmp/mosquitto-bin/stage --with-sys-tls --with-sys-tls-malloc --with-sasl --with-ldns --with-websockets --with-libc-ares --with-libuuid --enable-shared=no --enable-static=yes --with-docs=no
+          mkdir build && cd build
+          cmake .. \
+            -DCMAKE_INSTALL_PREFIX=/tmp/mosquitto-bin/stage \
+            -DCMAKE_INSTALL_SYSCONFDIR=/etc \
+            -DWITH_TLS=ON \
+            -DWITH_SRV=ON \
+            -DWITH_WEBSOCKETS=ON \
+            -DWITH_WEBSOCKETS_BUILTIN=ON \
+            -DWITH_PERSISTENCE=ON \
+            -DWITH_PLUGIN_PERSIST_SQLITE=ON \
+            -DWITH_SYSTEMD=OFF \
+            -DINC_BRIDGE_SUPPORT=ON \
+            -DWITH_CTRL_SHELL=OFF \
+            -DWITH_STATIC_LIBRARIES=OFF \
+            -DWITH_LTO=OFF \
+            -DWITH_TESTS=OFF \
+            -DWITH_HTTP_API=OFF
           make -j"$(nproc)"
           make install
 
