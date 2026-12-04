@@ -1,0 +1,171 @@
+#!/bin/bash
+# ============================================================
+# .deb 打包脚本
+# 将 mosquitto + Web UI 打包为 .deb 安装包
+# ============================================================
+set -e
+
+VERSION="2.0.20"
+WEBUI_VERSION="1.0.0"
+BUILD_DIR="/tmp/mosquitto-deb"
+PKG_NAME="mosquitto-webui"
+PKG_VERSION="${VERSION}-${WEBUI_VERSION}"
+ARCH=$(dpkg --print-architecture)
+
+echo "=========================================="
+echo " 打包 ${PKG_NAME} ${PKG_VERSION} (${ARCH})"
+echo "=========================================="
+
+# 清理
+rm -rf "${BUILD_DIR}"
+mkdir -p "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/DEBIAN"
+mkdir -p "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/usr/local/sbin"
+mkdir -p "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/usr/local/share/mosquitto-webui"
+mkdir -p "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/etc/mosquitto"
+mkdir -p "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/var/log/mosquitto"
+mkdir -p "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/var/lib/mosquitto"
+mkdir -p "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/etc/systemd/system"
+
+# 1. 复制 mosquitto 二进制
+echo "[1/6] 复制 mosquitto 二进制..."
+cp /usr/local/sbin/mosquitto \
+   "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/usr/local/sbin/mosquitto"
+chmod 755 "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/usr/local/sbin/mosquitto"
+
+# 2. 复制 Web UI 静态文件
+echo "[2/6] 复制 Web UI 文件..."
+cp -r webui/* \
+   "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/usr/local/share/mosquitto-webui/"
+
+# 3. 复制后端服务
+echo "[3/6] 复制后端服务..."
+cp backend/server.py \
+   "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/usr/local/share/mosquitto-webui/server.py"
+
+# 4. 配置文件
+echo "[4/6] 配置文件..."
+cat > "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/etc/mosquitto/mosquitto.conf" << 'EOF'
+# Mosquitto 配置文件
+pid_file /var/run/mosquitto/mosquitto.pid
+persistence true
+persistence_location /var/lib/mosquitto/
+
+# MQTT 默认端口
+listener 1883
+allow_anonymous true
+
+# WebSocket 端口
+listener 8080
+protocol websockets
+allow_anonymous true
+
+# 日志
+log_dest file /var/log/mosquitto/mosquitto.log
+log_dest stdout
+EOF
+
+# 5. systemd 服务文件
+echo "[5/6] systemd 服务文件..."
+cat > "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/etc/systemd/system/mosquitto.service" << EOF
+[Unit]
+Description=Mosquitto MQTT Broker
+After=network.target
+
+[Service]
+Type=notify
+ExecStart=/usr/local/sbin/mosquitto -c /etc/mosquitto/mosquitto.conf
+Restart=always
+RestartSec=5
+User=mosquitto
+Group=mosquitto
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+cat > "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/etc/systemd/system/mosquitto-webui.service" << EOF
+[Unit]
+Description=Mosquitto Web UI 控制端
+After=mosquitto.service
+Requires=mosquitto.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /usr/local/share/mosquitto-webui/server.py
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+# 6. DEBIAN 控制文件
+echo "[6/6] 打包控制文件..."
+cat > "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/DEBIAN/control" << EOF
+Package: ${PKG_NAME}
+Version: ${PKG_VERSION}
+Section: net
+Priority: optional
+Architecture: ${ARCH}
+Depends: python3, python3-pip, mosquitto (>= 2.0)
+Maintainer: agoraflux <29398217@qq.com>
+Description: Mosquitto MQTT Broker + 中文 Web UI 控制端
+ Mosquitto MQTT Broker 自编译全功能版，附带中文 Web UI 控制面板。
+ 支持: TLS/SSL, WebSocket, 持久化, ACL, 桥接, 动态安全等。
+EOF
+
+cat > "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/DEBIAN/postinst" << 'EOF'
+#!/bin/bash
+set -e
+
+# 创建用户
+if ! id -u mosquitto &>/dev/null; then
+    useradd -r -s /sbin/nologin mosquitto
+fi
+
+# 创建目录
+mkdir -p /var/run/mosquitto
+mkdir -p /var/log/mosquitto
+mkdir -p /var/lib/mosquitto
+chown -R mosquitto:mosquitto /var/run/mosquitto /var/log/mosquitto /var/lib/mosquitto
+
+# 安装 Python 依赖
+pip3 install -r /usr/local/share/mosquitto-webui/requirements.txt 2>/dev/null || true
+
+# 启用服务
+systemctl daemon-reload
+systemctl enable mosquitto.service
+systemctl enable mosquitto-webui.service
+
+# 启动服务
+systemctl start mosquitto.service
+systemctl start mosquitto-webui.service
+
+echo "=========================================="
+echo " Mosquitto Web UI 安装完成!"
+echo " MQTT 端口: 1883"
+echo " WebSocket: 8080"
+echo " Web UI:    http://localhost:8081"
+echo "=========================================="
+EOF
+chmod 755 "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/DEBIAN/postinst"
+
+cat > "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/DEBIAN/prerm" << 'EOF'
+#!/bin/bash
+set -e
+systemctl stop mosquitto-webui.service
+systemctl stop mosquitto.service
+EOF
+chmod 755 "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/DEBIAN/prerm"
+
+# 构建 .deb
+echo ""
+echo "构建 .deb 包..."
+cd "${BUILD_DIR}"
+dpkg-deb --build "${PKG_NAME}-${PKG_VERSION}" "../${PKG_NAME}_${PKG_VERSION}_${ARCH}.deb"
+
+echo ""
+echo "=========================================="
+echo " 打包完成!"
+echo " 文件: ${BUILD_DIR}/../${PKG_NAME}_${PKG_VERSION}_${ARCH}.deb"
+echo "=========================================="
