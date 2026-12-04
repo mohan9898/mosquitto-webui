@@ -83,6 +83,11 @@ function navigate(page) {
     if (page === 'listeners') loadListeners();
     if (page === 'stats') loadStats();
     if (page === 'logs') loadLogs();
+    if (page === 'users') users.refresh();
+    if (page === 'connections') connections.refresh();
+    if (page === 'bridges') bridges.refresh();
+    if (page === 'security') security.refresh();
+    if (page === 'backup') backup.refresh();
 }
 
 document.querySelectorAll('.nav-item').forEach(item => {
@@ -280,6 +285,310 @@ async function loadStats() {
     document.getElementById('statDropped').textContent = '--';
 }
 
+// ============ 用户管理 ============
+const users = {
+    list: [],
+
+    async refresh() {
+        const data = await api.request('/api/users');
+        if (data.success && data.users) {
+            this.list = data.users;
+            this.render();
+        }
+    },
+
+    async add() {
+        const name = document.getElementById('userName').value.trim();
+        const pass = document.getElementById('userPassword').value;
+        const confirm = document.getElementById('userPasswordConfirm').value;
+
+        if (!name) return alert('请输入用户名');
+        if (!pass) return alert('请输入密码');
+        if (pass !== confirm) return alert('两次密码不一致');
+
+        const result = await api.request('/api/users', {
+            method: 'POST',
+            body: JSON.stringify({ username: name, password: pass }),
+        });
+        alert(result.message || (result.success ? '添加成功' : '添加失败'));
+        if (result.success) {
+            document.getElementById('userName').value = '';
+            document.getElementById('userPassword').value = '';
+            document.getElementById('userPasswordConfirm').value = '';
+            this.refresh();
+        }
+    },
+
+    async delete(username) {
+        if (!confirm(`确定删除用户 "${username}"？`)) return;
+        const result = await api.request(`/api/users/${username}`, { method: 'DELETE' });
+        alert(result.message || (result.success ? '删除成功' : '删除失败'));
+        if (result.success) this.refresh();
+    },
+
+    async changePassword() {
+        const name = document.getElementById('editUserName').value.trim();
+        const pass = document.getElementById('editUserPassword').value;
+        if (!name) return alert('请输入用户名');
+        if (!pass) return alert('请输入新密码');
+
+        const result = await api.request('/api/users/password', {
+            method: 'POST',
+            body: JSON.stringify({ username: name, password: pass }),
+        });
+        alert(result.message || (result.success ? '修改成功' : '修改失败'));
+        if (result.success) {
+            document.getElementById('editUserName').value = '';
+            document.getElementById('editUserPassword').value = '';
+        }
+    },
+
+    render() {
+        const tbody = document.getElementById('userTable');
+        if (this.list.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="2" class="empty">暂无用户</td></tr>';
+            return;
+        }
+        tbody.innerHTML = this.list.map(u => `
+            <tr>
+                <td><strong>${u.username}</strong></td>
+                <td><button class="btn btn-sm btn-danger" onclick="users.delete('${u.username}')">🗑️ 删除</button></td>
+            </tr>
+        `).join('');
+    },
+};
+
+// ============ 连接监控 ============
+const connections = {
+    async refresh() {
+        const data = await api.request('/api/connections');
+        if (data.success) {
+            document.getElementById('connCount').textContent = data.current || '--';
+            document.getElementById('connTotal').textContent = data.total || '--';
+            document.getElementById('connDisconnected').textContent = data.disconnected || '--';
+            document.getElementById('connBridges').textContent = data.bridges || '--';
+
+            const tbody = document.getElementById('connectionTable');
+            if (data.clients && data.clients.length > 0) {
+                tbody.innerHTML = data.clients.map(c => `
+                    <tr>
+                        <td><strong>${c.client_id}</strong></td>
+                        <td>${c.username || '-'}</td>
+                        <td><code>${c.ip || '-'}</code></td>
+                        <td>${c.connected_at || '-'}</td>
+                        <td><span class="status-dot running"></span> 在线</td>
+                    </tr>
+                `).join('');
+            } else {
+                tbody.innerHTML = '<tr><td colspan="5" class="empty">暂无连接</td></tr>';
+            }
+        }
+    },
+};
+
+// ============ 桥接管理 ============
+const bridges = {
+    list: [],
+
+    async refresh() {
+        const data = await api.request('/api/bridges');
+        if (data.success && data.bridges) {
+            this.list = data.bridges;
+            this.render();
+        }
+    },
+
+    async add() {
+        const name = document.getElementById('bridgeName').value.trim();
+        const addr = document.getElementById('bridgeAddr').value.trim();
+        const topic = document.getElementById('bridgeTopic').value.trim();
+        const localTopic = document.getElementById('bridgeLocalTopic').value.trim();
+        const direction = document.getElementById('bridgeDirection').checked ? 'both' : 'out';
+
+        if (!name) return alert('请输入桥接名称');
+        if (!addr) return alert('请输入远程地址');
+
+        const result = await api.request('/api/bridges', {
+            method: 'POST',
+            body: JSON.stringify({ name, address: addr, topic, local_topic: localTopic, direction }),
+        });
+        alert(result.message || (result.success ? '添加成功' : '添加失败'));
+        if (result.success) {
+            document.getElementById('bridgeName').value = '';
+            document.getElementById('bridgeAddr').value = '';
+            document.getElementById('bridgeTopic').value = '';
+            document.getElementById('bridgeLocalTopic').value = '';
+            this.refresh();
+        }
+    },
+
+    async delete(name) {
+        if (!confirm(`确定删除桥接 "${name}"？`)) return;
+        const result = await api.request(`/api/bridges/${name}`, { method: 'DELETE' });
+        alert(result.message || (result.success ? '删除成功' : '删除失败'));
+        if (result.success) this.refresh();
+    },
+
+    render() {
+        const tbody = document.getElementById('bridgeTable');
+        if (this.list.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="5" class="empty">暂无桥接</td></tr>';
+            return;
+        }
+        tbody.innerHTML = this.list.map(b => `
+            <tr>
+                <td><strong>${b.name}</strong></td>
+                <td><code>${b.address}</code></td>
+                <td>${b.topic || '-'} → ${b.local_topic || '-'}</td>
+                <td><span class="status-dot ${b.status === 'up' ? 'running' : 'stopped'}"></span> ${b.status || '-'}</td>
+                <td><button class="btn btn-sm btn-danger" onclick="bridges.delete('${b.name}')">🗑️ 删除</button></td>
+            </tr>
+        `).join('');
+    },
+};
+
+// ============ 动态安全 ============
+const security = {
+    async refresh() {
+        const data = await api.request('/api/security');
+        if (data.success) {
+            document.getElementById('secEnabled').textContent = data.enabled ? '✅ 已启用' : '❌ 未启用';
+            document.getElementById('secRoles').textContent = data.roles || '--';
+            document.getElementById('secUsers').textContent = data.users || '--';
+            document.getElementById('secAclRules').textContent = data.acl_rules || '--';
+        }
+
+        const roleData = await api.request('/api/security/roles');
+        if (roleData.success && roleData.roles) {
+            const tbody = document.getElementById('roleTable');
+            if (roleData.roles.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="3" class="empty">暂无角色</td></tr>';
+            } else {
+                tbody.innerHTML = roleData.roles.map(r => `
+                    <tr>
+                        <td><strong>${r.name}</strong></td>
+                        <td><code>${r.permissions.join(', ')}</code></td>
+                        <td><button class="btn btn-sm btn-danger" onclick="security.deleteRole('${r.name}')">🗑️ 删除</button></td>
+                    </tr>
+                `).join('');
+            }
+        }
+    },
+
+    async addRole() {
+        const name = document.getElementById('roleName').value.trim();
+        const perms = document.getElementById('rolePermissions').value.trim();
+        if (!name) return alert('请输入角色名称');
+        if (!perms) return alert('请输入权限');
+
+        const result = await api.request('/api/security/roles', {
+            method: 'POST',
+            body: JSON.stringify({ name, permissions: perms.split(',').map(s => s.trim()) }),
+        });
+        alert(result.message || (result.success ? '添加成功' : '添加失败'));
+        if (result.success) {
+            document.getElementById('roleName').value = '';
+            document.getElementById('rolePermissions').value = '';
+            this.refresh();
+        }
+    },
+
+    async deleteRole(name) {
+        if (!confirm(`确定删除角色 "${name}"？`)) return;
+        const result = await api.request(`/api/security/roles/${name}`, { method: 'DELETE' });
+        alert(result.message || (result.success ? '删除成功' : '删除失败'));
+        if (result.success) this.refresh();
+    },
+
+    async addAcl() {
+        const user = document.getElementById('aclUser').value.trim();
+        const topic = document.getElementById('aclTopic').value.trim();
+        const action = document.getElementById('aclAction').value;
+        if (!user) return alert('请输入用户名');
+        if (!topic) return alert('请输入主题');
+
+        const result = await api.request('/api/security/acl', {
+            method: 'POST',
+            body: JSON.stringify({ user, topic, action }),
+        });
+        alert(result.message || (result.success ? '添加成功' : '添加失败'));
+        if (result.success) {
+            document.getElementById('aclUser').value = '';
+            document.getElementById('aclTopic').value = '';
+            this.refresh();
+        }
+    },
+};
+
+// ============ 备份恢复 ============
+const backup = {
+    records: [],
+
+    async refresh() {
+        const data = await api.request('/api/backups');
+        if (data.success && data.backups) {
+            this.records = data.backups;
+            this.render();
+        }
+    },
+
+    async exportConfig() {
+        const result = await api.request('/api/backup/config', { method: 'POST' });
+        alert(result.message || (result.success ? '配置已备份' : '备份失败'));
+        if (result.success) this.refresh();
+    },
+
+    async exportData() {
+        const result = await api.request('/api/backup/data', { method: 'POST' });
+        alert(result.message || (result.success ? '数据已备份' : '备份失败'));
+        if (result.success) this.refresh();
+    },
+
+    async exportAll() {
+        const result = await api.request('/api/backup/all', { method: 'POST' });
+        alert(result.message || (result.success ? '全量备份完成' : '备份失败'));
+        if (result.success) this.refresh();
+    },
+
+    async importConfig() {
+        if (!confirm('确定恢复配置？这将覆盖当前配置！')) return;
+        const result = await api.request('/api/backup/config/restore', { method: 'POST' });
+        alert(result.message || (result.success ? '配置已恢复，请重载' : '恢复失败'));
+    },
+
+    async importData() {
+        if (!confirm('确定恢复持久化数据？')) return;
+        const result = await api.request('/api/backup/data/restore', { method: 'POST' });
+        alert(result.message || (result.success ? '数据已恢复' : '恢复失败'));
+    },
+
+    async importAll() {
+        if (!confirm('确定全量恢复？这将覆盖所有数据！')) return;
+        const result = await api.request('/api/backup/all/restore', { method: 'POST' });
+        alert(result.message || (result.success ? '全量恢复完成' : '恢复失败'));
+    },
+
+    render() {
+        const tbody = document.getElementById('backupTable');
+        if (this.records.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="4" class="empty">暂无备份记录</td></tr>';
+            return;
+        }
+        tbody.innerHTML = this.records.map(b => `
+            <tr>
+                <td>${b.time}</td>
+                <td>${b.type}</td>
+                <td>${(b.size / 1024).toFixed(1)} KB</td>
+                <td><button class="btn btn-sm btn-secondary" onclick="backup.download('${b.id}')">⬇️ 下载</button></td>
+            </tr>
+        `).join('');
+    },
+
+    async download(id) {
+        window.open(`${API_BASE}/api/backup/download/${id}`, '_blank');
+    },
+};
+
 // ============ 自动刷新 ============
 setInterval(() => {
     const activePage = document.querySelector('.page.active');
@@ -287,6 +596,9 @@ setInterval(() => {
         const id = activePage.id.replace('page-', '');
         if (id === 'dashboard') loadDashboard();
         if (id === 'logs') logs.refresh();
+        if (id === 'connections') connections.refresh();
+        if (id === 'users') users.refresh();
+        if (id === 'bridges') bridges.refresh();
     }
 }, 5000);
 
