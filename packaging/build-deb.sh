@@ -55,8 +55,16 @@ pid_file /opt/mosquitto/var/run/mosquitto/mosquitto.pid
 persistence true
 persistence_location /opt/mosquitto/var/lib/mosquitto/
 
-# MQTT 默认端口
+# MQTT 明文端口
 listener 1883
+allow_anonymous true
+
+# MQTT over TLS 端口
+listener 8883
+protocol mqtt
+certfile /opt/mosquitto/etc/certs/server.crt
+keyfile /opt/mosquitto/etc/certs/server.key
+tls_version tlsv1.2
 allow_anonymous true
 
 # WebSocket 端口
@@ -138,6 +146,19 @@ mkdir -p /opt/mosquitto/var/lib/mosquitto-webui
 chown -R mosquitto:mosquitto /opt/mosquitto/var/run/mosquitto /opt/mosquitto/var/log/mosquitto /opt/mosquitto/var/lib/mosquitto
 chown -R mosquitto:mosquitto /opt/mosquitto/var/lib/mosquitto-webui
 chown -R mosquitto:mosquitto /opt/mosquitto/etc
+
+# 生成自签名 TLS 证书
+if [ ! -f /opt/mosquitto/etc/certs/server.crt ]; then
+    mkdir -p /opt/mosquitto/etc/certs
+    openssl req -x509 -nodes -days 3650 -newkey rsa:2048 \
+        -keyout /opt/mosquitto/etc/certs/server.key \
+        -out /opt/mosquitto/etc/certs/server.crt \
+        -subj "/CN=mosquitto-webui" 2>/dev/null
+    chown -R mosquitto:mosquitto /opt/mosquitto/etc/certs
+    chmod 600 /opt/mosquitto/etc/certs/server.key
+    chmod 644 /opt/mosquitto/etc/certs/server.crt
+    echo "TLS 证书已生成: /opt/mosquitto/etc/certs/"
+fi
 
 # 安装 Python 依赖
 pip3 install -r /opt/mosquitto/share/mosquitto-webui/requirements.txt 2>/dev/null || true
