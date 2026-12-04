@@ -12,7 +12,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: 编译 Mosquitto (全功能)
+      - name: Compile Mosquitto
         run: |
           sudo apt-get update
           sudo apt-get install -y build-essential libssl-dev libc-ares-dev \
@@ -21,28 +21,23 @@ jobs:
           chmod +x compile-mosquitto.sh
           sudo ./compile-mosquitto.sh
 
-      - name: 打包 .deb
+      - name: Build .deb
         run: |
           chmod +x packaging/build-deb.sh
           packaging/build-deb.sh
 
-<<<<<<< HEAD
-      - name: 上传 .deb 产物
-=======
-      - name: 上传产物
->>>>>>> d4775d7 (feat: Mosquitto 全功能自编译 + 中文 Web UI 控制端)
+      - name: Upload .deb artifact
         uses: actions/upload-artifact@v4
         with:
           name: mosquitto-webui-deb
           path: mosquitto-webui_*.deb
 
-<<<<<<< HEAD
   build-binary:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
-      - name: 编译 Mosquitto (静态)
+      - name: Compile Mosquitto (static)
         run: |
           sudo apt-get update
           sudo apt-get install -y build-essential libssl-dev libc-ares-dev \
@@ -59,11 +54,11 @@ jobs:
           make -j"$(nproc)"
           make install
 
-      - name: 安装 PyInstaller + 依赖
+      - name: Install deps + PyInstaller
         run: |
           pip3 install --quiet flask flask-cors paho-mqtt websocket-client bcrypt PyJWT pyinstaller
 
-      - name: 打包单文件二进制
+      - name: Build single binary
         run: |
           STAGE=/tmp/mosquitto-bin/stage
           mkdir -p "${STAGE}/webui"
@@ -116,10 +111,10 @@ cd "${RUNDIR}/webui"
 "${TMPDIR}/mosquitto-webui-backend" &
 BPID=$!
 echo "=========================================="
-echo " Mosquitto Web UI 已启动!"
+echo " Mosquitto Web UI Started!"
 echo " MQTT: 1883 | WebSocket: 8080"
 echo " Web UI: http://localhost:8081"
-echo " 账号: admin / admin123"
+echo " Account: admin / admin123"
 echo "=========================================="
 wait -n $MPID $BPID
 LAUNCHER
@@ -128,7 +123,7 @@ LAUNCHER
           { echo '#!/bin/bash'; echo 'SKIP_LINES=1'; cat /tmp/payload.tar.gz; } > mosquitto-webui.bin
           chmod +x mosquitto-webui.bin
 
-      - name: 上传二进制产物
+      - name: Upload binary artifact
         uses: actions/upload-artifact@v4
         with:
           name: mosquitto-webui-binary
@@ -136,34 +131,19 @@ LAUNCHER
 
   release:
     needs: [build-deb, build-binary]
-=======
-  release:
-    needs: build-deb
->>>>>>> d4775d7 (feat: Mosquitto 全功能自编译 + 中文 Web UI 控制端)
     runs-on: ubuntu-latest
     if: startsWith(github.ref, 'refs/tags/')
     steps:
       - uses: actions/checkout@v4
 
-<<<<<<< HEAD
-      - name: 下载所有产物
+      - name: Download artifacts
         uses: actions/download-artifact@v4
         with:
           path: artifacts
-=======
-      - name: 下载编译产物
-        uses: actions/download-artifact@v4
-        with:
-          name: mosquitto-webui-deb
->>>>>>> d4775d7 (feat: Mosquitto 全功能自编译 + 中文 Web UI 控制端)
 
-      - name: 发布 Release
+      - name: Create Release
         uses: softprops/action-gh-release@v1
         with:
-<<<<<<< HEAD
           files: |
             artifacts/mosquitto-webui-deb/*.deb
             artifacts/mosquitto-webui-binary/*.bin
-=======
-          files: mosquitto-webui_*.deb
->>>>>>> d4775d7 (feat: Mosquitto 全功能自编译 + 中文 Web UI 控制端)
