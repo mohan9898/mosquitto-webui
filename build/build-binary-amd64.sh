@@ -35,7 +35,7 @@ make install
 
 STAGE=/tmp/mosquitto-bin/stage
 mkdir -p "${STAGE}/webui"
-cp -r "${WORKSPACE}/webui/*" "${STAGE}/webui/"
+cp -r "${WORKSPACE}/webui" "${STAGE}/webui/"
 mkdir -p "${STAGE}/backend"
 cp "${WORKSPACE}/backend/server.py" "${STAGE}/backend/server.py"
 cp "${WORKSPACE}/backend/requirements.txt" "${STAGE}/backend/requirements.txt"
