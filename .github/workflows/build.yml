@@ -101,24 +101,25 @@ jobs:
           trap \"rm -rf \${TMPDIR}\" EXIT
           cd \${TMPDIR}
           tail -n +1 \${0} | tar xzf -
-          RUNDIR=\${HOME}/.mosquitto-webui
-          mkdir -p \${RUNDIR}/mosquitto \${RUNDIR}/webui \${RUNDIR}/logs \${RUNDIR}/data
+          RUNDIR=/opt/mosquitto
+          mkdir -p \${RUNDIR}/etc \${RUNDIR}/var/lib/mosquitto \${RUNDIR}/var/lib/mosquitto-webui \${RUNDIR}/var/log/mosquitto \${RUNDIR}/var/run/mosquitto
           cat > \${TMPDIR}/mosquitto.conf << 'CONF'
-          pid_file /tmp/mosquitto-webui.pid
+          pid_file /opt/mosquitto/var/run/mosquitto/mosquitto.pid
           persistence true
-          persistence_location /tmp/mosquitto-webui/
+          persistence_location /opt/mosquitto/var/lib/mosquitto/
           listener 1883
           allow_anonymous true
           listener 8080
           protocol websockets
           allow_anonymous true
+          log_dest file /opt/mosquitto/var/log/mosquitto/mosquitto.log
           log_dest stdout
           CONF
-          cp -r \${TMPDIR}/webui/* \${RUNDIR}/webui/
+          cp -r \${TMPDIR}/webui/* \${RUNDIR}/share/mosquitto-webui/ 2>/dev/null || mkdir -p \${RUNDIR}/share/mosquitto-webui && cp -r \${TMPDIR}/webui/* \${RUNDIR}/share/mosquitto-webui/
           \${TMPDIR}/mosquitto -c \${TMPDIR}/mosquitto.conf &
           MPID=\$!
           sleep 2
-          cd \${RUNDIR}/webui
+          cd \${RUNDIR}/share/mosquitto-webui
           \${TMPDIR}/mosquitto-webui-backend &
           BPID=\$!
           echo ==========================================
