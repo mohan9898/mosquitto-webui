@@ -299,8 +299,7 @@ def get_system_info():
         mosq_path = MOSQUITTO_BIN
         if os.path.exists(mosq_path):
             result = subprocess.run([mosq_path, "-h"], capture_output=True, text=True, timeout=5)
-            for line in result.stdout.split("
-"):
+            for line in result.stdout.split(chr(10)):
                 if "mosquitto version" in line.lower() or "version" in line.lower():
                     info["mosquitto_version"] = line.strip()
                     break
