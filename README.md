@@ -8,10 +8,11 @@ Mosquitto MQTT Broker 自编译 + 中文 Web UI 控制端，支持所有控制�
 
 | 架构 | 平台 | .deb | 二进制 |
 |------|------|------|--------|
-| x86_64 (amd64) | Ubuntu 22.04/24.04, Debian 12, CentOS 9 | ✅ | ✅ |
-| ARM64 (aarch64) | Ubuntu 22.04/24.04, Debian 12, CentOS 9 | ✅ | ✅ |
+| x86_64 (amd64) | Ubuntu 22.04/24.04, Debian 12/13, CentOS 9 | ✅ | ✅ |
+| ARM64 (aarch64) | Ubuntu 22.04/24.04, Debian 12/13, CentOS 9 | ✅ | ✅ |
 
 > 适用于 Intel/AMD 服务器和 ARM 服务器（如 AWS Graviton、Oracle Ampere、Apple Silicon 虚拟机等）。
+> .deb 基于 Ubuntu 24.04 (glibc 2.39) 编译，兼容所有 glibc ≥ 2.39 的系统（包括 Debian 13/trixie）。
 
 ---
 
@@ -47,6 +48,27 @@ sudo systemctl status mosquitto-webui
 
 ### 方式二：单文件二进制（通用 Linux）
 
+> 📦 **`.bin` 文件是什么？**
+>
+> `.bin` 是一个**自解压安装包**（self-extracting installer），不是传统意义的编译二进制。它由一个 bash 脚本头 + tar.gz 压缩包组成：
+>
+> ```
+> mosquitto-webui_amd64.bin
+> ├── 第 1 行: #!/bin/bash          ← bash 解释器
+> ├── 第 2 行: SKIP_LINES=1          ← 告诉脚本跳过自身 2 行
+> └── 第 3 行起: tar.gz 压缩包        ← 包含 mosquitto + Web UI + 后端
+> ```
+>
+> **运行原理**：执行时 bash 读取自身文件，跳过前 2 行，将剩余内容解压到临时目录，然后自动启动 mosquitto 和 Web UI 后端。
+>
+> **包含内容**：
+> - `mosquitto` — MQTT Broker 主程序（编译好的 ELF 二进制）
+> - `mosquitto-webui-backend` — PyInstaller 打包的 Python 后端（单文件可执行）
+> - `webui/` — Web UI 前端静态文件
+> - `launcher.sh` — 启动脚本（生成 TLS 证书、创建目录、启动服务）
+>
+> **运行方法**：
+
 **x86_64 (amd64)：**
 ```bash
 wget https://github.com/mohan9898/mosquitto-webui/releases/latest/download/mosquitto-webui_amd64.bin
@@ -60,6 +82,8 @@ wget https://github.com/mohan9898/mosquitto-webui/releases/latest/download/mosqu
 chmod +x mosquitto-webui_arm64.bin
 sudo ./mosquitto-webui_arm64.bin
 ```
+
+> ⚠️ `.bin` 方式不会注册 systemd 服务，`Ctrl+C` 停止后需重新执行命令启动。如需开机自启请使用 `.deb` 方式。
 
 ### 方式三：Docker
 
@@ -374,6 +398,31 @@ sudo sqlite3 /opt/mosquitto/var/lib/mosquitto-webui/webui.db \
   "UPDATE users SET password_hash='admin123', salt='' WHERE username='admin'"
 ```
 然后重启服务。
+
+### Q: 支持 Debian 13 (trixie) 吗？
+✅ **支持。** .deb 和 .bin 均兼容 Debian 13。原因：
+- .deb 基于 Ubuntu 24.04 (glibc 2.39) 编译，Debian 13 使用 glibc 2.41+，向后兼容
+- .bin 中的 mosquitto 二进制动态链接 glibc，只要目标系统 glibc ≥ 构建环境即可
+- Python 依赖（flask、paho-mqtt 等）在 .deb 安装时自动 pip install，兼容 Python 3.13
+
+```bash
+# Debian 13 安装 .deb
+sudo apt update
+sudo apt install -y python3 python3-pip openssl libssl3
+wget https://github.com/mohan9898/mosquitto-webui/releases/latest/download/mosquitto-webui_2.1.4-1.1.0_amd64.deb
+sudo dpkg -i mosquitto-webui_2.1.4-1.1.0_amd64.deb
+```
+
+### Q: .bin 和 .deb 有什么区别？
+
+| 对比项 | .deb | .bin |
+|--------|------|------|
+| 安装方式 | `dpkg -i` | 直接执行 |
+| systemd 服务 | ✅ 自动注册 | ❌ 不注册 |
+| 开机自启 | ✅ 支持 | ❌ 不支持 |
+| 卸载 | `dpkg -r` | 删除文件即可 |
+| 适用场景 | 长期运行的服务器 | 快速测试/临时使用 |
+| 依赖 | 自动安装 python3 等 | 需系统已有 python3 |
 
 ---
 
