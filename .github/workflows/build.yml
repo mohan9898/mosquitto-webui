@@ -41,18 +41,12 @@ jobs:
           path: mosquitto-webui_*.deb
 
   build-deb-arm64:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v4
-      - uses: docker/setup-qemu-action@v3
 
       - name: Build .deb (ARM64)
-        run: |
-          docker run --rm --platform linux/arm64 \
-            -v "${{ github.workspace }}:/workspace" \
-            -w /workspace \
-            ubuntu:24.04 \
-            bash build-deb-arm64.sh
+        run: bash build-deb-arm64.sh
 
       - name: Upload .deb artifact
         uses: actions/upload-artifact@v4
@@ -75,18 +69,12 @@ jobs:
           path: mosquitto-webui.bin
 
   build-binary-arm64:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v4
-      - uses: docker/setup-qemu-action@v3
 
       - name: Build .bin (ARM64)
-        run: |
-          docker run --rm --platform linux/arm64 \
-            -v "${{ github.workspace }}:/workspace" \
-            -w /workspace \
-            ubuntu:24.04 \
-            bash build-binary-arm64.sh
+        run: bash build-binary-arm64.sh
 
       - name: Upload binary artifact
         uses: actions/upload-artifact@v4
