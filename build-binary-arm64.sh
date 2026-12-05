@@ -1,6 +1,7 @@
 #!/bin/bash
 # Arm64 binary build script (runs inside arm64 Docker container)
 set -e
+WORKSPACE="$(cd "$(dirname "$0")" && pwd)"
 apt-get update
 apt-get install -y build-essential cmake libssl-dev \
   libc-ares-dev uuid-dev pkg-config libsystemd-dev \

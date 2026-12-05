@@ -83,9 +83,9 @@ EOF
 
 # 创建 mosquitto 用户
 if ! id -u mosquitto &>/dev/null; then
-  useradd -r -s /sbin/nologin mosquitto
+  useradd -r -s /sbin/nologin mosquitto 2>/dev/null || true
 fi
-chown -R mosquitto:mosquitto /etc/mosquitto
+chown -R mosquitto:mosquitto /etc/mosquitto 2>/dev/null || true
 
 systemctl daemon-reload 2>/dev/null || true
 systemctl enable mosquitto 2>/dev/null || true

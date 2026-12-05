@@ -44,8 +44,6 @@ jobs:
 
       - name: 编译 Mosquitto + Go 后端 + 打包 .deb (ARM64)
         run: |
-          sudo apt-get update
-          sudo apt-get install -y docker.io
           docker run --rm --platform linux/arm64 \
             -v "${{ github.workspace }}:/workspace" \
             -w /workspace \
@@ -54,7 +52,7 @@ jobs:
               libc-ares-dev uuid-dev pkg-config libsystemd-dev \
               libcjson-dev xsltproc docbook-xsl golang-go && \
               chmod +x build/compile-mosquitto.sh && \
-              sudo ./build/compile-mosquitto.sh && \
+              ./build/compile-mosquitto.sh && \
               cd backend-go && \
               export GOFLAGS=-mod=mod && \
               export GOPATH=/tmp/gopath && \
@@ -101,8 +99,6 @@ jobs:
 
       - name: 编译 Mosquitto + Go 后端 + 打包 .bin (ARM64)
         run: |
-          sudo apt-get update
-          sudo apt-get install -y docker.io
           docker run --rm --platform linux/arm64 \
             -v "${{ github.workspace }}:/workspace" \
             -w /workspace \
