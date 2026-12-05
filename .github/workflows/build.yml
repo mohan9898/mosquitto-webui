@@ -24,6 +24,7 @@ jobs:
           export GOFLAGS=-mod=mod
           export GOPATH=/tmp/gopath
           export GOCACHE=/tmp/gocache
+          mkdir -p /tmp/mosquitto-bin/stage
           go mod download
           CGO_ENABLED=0 go build -ldflags="-s -w" -o /tmp/mosquitto-bin/stage/mosquitto-webui .
           chmod +x packaging/build-deb.sh
@@ -59,6 +60,7 @@ jobs:
               export GOCACHE=/tmp/gocache && \
               export GOOS=linux && \
               export GOARCH=arm64 && \
+              mkdir -p /tmp/mosquitto-bin/stage && \
               go mod download && \
               CGO_ENABLED=0 go build -ldflags='-s -w' -o /tmp/mosquitto-bin/stage/mosquitto-webui . && \
               chmod +x packaging/build-deb.sh && \
