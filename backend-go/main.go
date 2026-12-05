@@ -2520,7 +2520,9 @@ func main() {
 	// 设置路径为可执行文件同目录
 	if exe, err := os.Executable(); err == nil {
 		exeDir := filepath.Dir(exe)
-		DBPath = filepath.Join(exeDir, "webui.db")
+		dataDir := filepath.Join(exeDir, "data")
+		os.MkdirAll(dataDir, 0755)
+		DBPath = filepath.Join(dataDir, "webui.db")
 		WebuiDir = filepath.Join(exeDir, "webui")
 	}
 
