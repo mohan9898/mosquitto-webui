@@ -87,8 +87,8 @@ if ! id -u mosquitto &>/dev/null; then
 fi
 chown -R mosquitto:mosquitto /etc/mosquitto
 
-systemctl daemon-reload
-systemctl enable mosquitto
+systemctl daemon-reload 2>/dev/null || true
+systemctl enable mosquitto 2>/dev/null || true
 
 echo ""
 echo "=========================================="
