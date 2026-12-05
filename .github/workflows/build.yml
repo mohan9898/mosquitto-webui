@@ -1,5 +1,3 @@
-# trigger
-# trigger
 name: Build Mosquitto WebUI
 
 on:
@@ -13,65 +11,105 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Compile
-        run: chmod +x build/compile-mosquitto.sh && sudo ./build/compile-mosquitto.sh
-      - name: Package
+
+      - name: 编译 Mosquitto + Go 后端 + 打包 .deb
         run: |
-          bash packaging/build-deb.sh
-          cp /tmp/mosquitto-webui_*.deb ./
-      - name: Rename
-        run: mv mosquitto-webui_*.deb mosquitto-webui_amd64.deb
-      - name: Upload
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake libssl-dev \
+            libc-ares-dev uuid-dev pkg-config libsystemd-dev \
+            libcjson-dev xsltproc docbook-xsl golang-go
+          chmod +x build/compile-mosquitto.sh
+          sudo ./build/compile-mosquitto.sh
+          cd backend-go
+          export GOFLAGS=-mod=mod
+          export GOPATH=/tmp/gopath
+          export GOCACHE=/tmp/gocache
+          go mod download
+          CGO_ENABLED=0 go build -ldflags="-s -w" -o /tmp/mosquitto-bin/stage/mosquitto-webui .
+          chmod +x packaging/build-deb.sh
+          packaging/build-deb.sh
+
+      - name: 上传 .deb 产物
         uses: actions/upload-artifact@v4
         with:
-          name: deb-amd64
-          path: mosquitto-webui_amd64.deb
+          name: mosquitto-webui-deb-amd64
+          path: mosquitto-webui_*.deb
 
   build-deb-arm64:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Setup QEMU
-        run: docker run --privileged --rm tonistiigi/binfmt --install arm64
-      - name: Build
-        run: docker run --rm --platform linux/arm64 -v "${GITHUB_WORKSPACE}:/workspace" -w /workspace ubuntu:24.04 bash build/build-deb-arm64.sh
-      - name: Rename
-        run: mv mosquitto-webui_*.deb mosquitto-webui_arm64.deb
-      - name: Upload
+
+      - name: 编译 Mosquitto + Go 后端 + 打包 .deb (ARM64)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y docker.io
+          docker run --rm --platform linux/arm64 \
+            -v "${{ github.workspace }}:/workspace" \
+            -w /workspace \
+            ubuntu:24.04 \
+            bash -c "apt-get update && apt-get install -y build-essential cmake libssl-dev \
+              libc-ares-dev uuid-dev pkg-config libsystemd-dev \
+              libcjson-dev xsltproc docbook-xsl golang-go && \
+              chmod +x build/compile-mosquitto.sh && \
+              sudo ./build/compile-mosquitto.sh && \
+              cd backend-go && \
+              export GOFLAGS=-mod=mod && \
+              export GOPATH=/tmp/gopath && \
+              export GOCACHE=/tmp/gocache && \
+              export GOOS=linux && \
+              export GOARCH=arm64 && \
+              go mod download && \
+              CGO_ENABLED=0 go build -ldflags='-s -w' -o /tmp/mosquitto-bin/stage/mosquitto-webui . && \
+              chmod +x packaging/build-deb.sh && \
+              packaging/build-deb.sh && \
+              cp /tmp/mosquitto-webui_*.deb /workspace/"
+
+      - name: 上传 .deb 产物
         uses: actions/upload-artifact@v4
         with:
-          name: deb-arm64
-          path: mosquitto-webui_arm64.deb
+          name: mosquitto-webui-deb-arm64
+          path: mosquitto-webui_*.deb
 
   build-binary-amd64:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Build
-        run: bash build/build-binary-amd64.sh
-      - name: Rename
-        run: mv mosquitto-webui.bin mosquitto-webui_amd64.bin
-      - name: Upload
+
+      - name: 编译 Mosquitto + Go 后端 + 打包 .bin (AMD64)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake libssl-dev \
+            libc-ares-dev uuid-dev pkg-config libsystemd-dev \
+            libcjson-dev xsltproc docbook-xsl golang-go
+          bash build-binary-amd64.sh
+
+      - name: 上传二进制产物
         uses: actions/upload-artifact@v4
         with:
-          name: binary-amd64
-          path: mosquitto-webui_amd64.bin
+          name: mosquitto-webui-binary-amd64
+          path: mosquitto-webui.bin
 
   build-binary-arm64:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Setup QEMU
-        run: docker run --privileged --rm tonistiigi/binfmt --install arm64
-      - name: Build
-        run: docker run --rm --platform linux/arm64 -v "${GITHUB_WORKSPACE}:/workspace" -w /workspace ubuntu:24.04 bash build/build-binary-arm64.sh
-      - name: Rename
-        run: mv mosquitto-webui.bin mosquitto-webui_arm64.bin
-      - name: Upload
+
+      - name: 编译 Mosquitto + Go 后端 + 打包 .bin (ARM64)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y docker.io
+          docker run --rm --platform linux/arm64 \
+            -v "${{ github.workspace }}:/workspace" \
+            -w /workspace \
+            ubuntu:24.04 \
+            bash build-binary-arm64.sh
+
+      - name: 上传二进制产物
         uses: actions/upload-artifact@v4
         with:
-          name: binary-arm64
-          path: mosquitto-webui_arm64.bin
+          name: mosquitto-webui-binary-arm64
+          path: mosquitto-webui.bin
 
   release:
     needs: [build-deb-amd64, build-deb-arm64, build-binary-amd64, build-binary-arm64]
@@ -81,14 +119,16 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
-      - name: Download
+
+      - name: 下载所有产物
         uses: actions/download-artifact@v4
         with:
           path: artifacts
           merge-multiple: true
-      - name: Release
+
+      - name: 发布 Release
         uses: softprops/action-gh-release@v1
         with:
           files: |
-            artifacts/*.deb
-            artifacts/*.bin
+            artifacts/**/*.deb
+            artifacts/**/*.bin
