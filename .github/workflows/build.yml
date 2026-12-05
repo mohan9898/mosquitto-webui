@@ -47,7 +47,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: mosquitto-webui-binary-amd64
-          path: mosquitto-webui.bin
+          path: mosquitto-webui_amd64.bin
 
   build-binary-arm64:
     runs-on: ubuntu-24.04-arm
@@ -61,7 +61,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: mosquitto-webui-binary-arm64
-          path: mosquitto-webui.bin
+          path: mosquitto-webui_arm64.bin
 
   release:
     needs: [build-deb-amd64, build-deb-arm64, build-binary-amd64, build-binary-arm64]
