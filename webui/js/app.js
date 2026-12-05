@@ -2,7 +2,37 @@
 // Mosquitto Web UI 前端逻辑
 // ============================================================
 
-const API_BASE = window.location.origin.replace(/:\d+$/, ':8080');
+const API_BASE = `http://${window.location.hostname}:8080`;
+
+// ============ 工具函数 ============
+function escapeHtml(str) {
+    if (!str) return '';
+    return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+}
+
+function toast(msg, type) {
+    type = type || 'info';
+    let container = document.getElementById('toastContainer');
+    if (!container) {
+        container = document.createElement('div');
+        container.id = 'toastContainer';
+        container.style.cssText = 'position:fixed;top:20px;right:20px;z-index:10000;display:flex;flex-direction:column;gap:8px;';
+        document.body.appendChild(container);
+    }
+    const el = document.createElement('div');
+    el.className = `toast toast-${type}`;
+    el.textContent = msg;
+    el.style.cssText = `padding:12px 20px;background:rgba(10,14,26,0.95);border:1px solid var(--accent-border);font-family:var(--font-mono);font-size:13px;backdrop-filter:blur(10px);animation:toastIn 0.3s var(--ease-out);`;
+    if (type === 'success') el.style.borderColor = 'var(--success)';
+    if (type === 'error') el.style.borderColor = 'var(--danger)';
+    container.appendChild(el);
+    setTimeout(() => { el.remove(); }, 3000);
+}
 
 // ============ 认证模块 ============
 const auth = {
@@ -37,6 +67,7 @@ const auth = {
     },
 
     logout() {
+        if (refreshTimer) { clearInterval(refreshTimer); refreshTimer = null; }
         this.token = '';
         this.username = '';
         localStorage.removeItem('webui_token');
@@ -123,6 +154,17 @@ const api = {
             console.error('API Error:', e);
             return { success: false, message: '网络错误' };
         }
+    },
+
+    async get(path) {
+        return this.request(path);
+    },
+
+    async post(path, body) {
+        return this.request(path, {
+            method: 'POST',
+            body: body ? JSON.stringify(body) : undefined,
+        });
     },
 
     async getStatus() {
@@ -307,7 +349,7 @@ const topics = {
             return;
         }
         list.innerHTML = this.subscribed.map(t =>
-            `<div class="topic-item"><span class="topic-name">${t}</span></div>`
+            `<div class="topic-item"><span class="topic-name">${escapeHtml(t)}</span></div>`
         ).join('');
     },
 };
@@ -484,8 +526,8 @@ const users = {
         }
         tbody.innerHTML = this.list.map(u => `
             <tr>
-                <td><strong>${u.username}</strong></td>
-                <td><button class="btn btn-sm btn-danger" onclick="users.delete('${u.username}')">🗑️ 删除</button></td>
+                <td><strong>${escapeHtml(u.username)}</strong></td>
+                <td><button class="btn btn-sm btn-danger" onclick="users.delete('${escapeHtml(u.username)}')">🗑️ 删除</button></td>
             </tr>
         `).join('');
     },
@@ -570,11 +612,11 @@ const bridges = {
         }
         tbody.innerHTML = this.list.map(b => `
             <tr>
-                <td><strong>${b.name}</strong></td>
-                <td><code>${b.address}</code></td>
-                <td>${b.topic || '-'} → ${b.local_topic || '-'}</td>
-                <td><span class="status-dot ${b.status === 'up' ? 'running' : 'stopped'}"></span> ${b.status || '-'}</td>
-                <td><button class="btn btn-sm btn-danger" onclick="bridges.delete('${b.name}')">🗑️ 删除</button></td>
+                <td><strong>${escapeHtml(b.name)}</strong></td>
+                <td><code>${escapeHtml(b.address)}</code></td>
+                <td>${escapeHtml(b.topic || '-')} → ${escapeHtml(b.local_topic || '-')}</td>
+                <td><span class="status-dot ${b.status === 'up' ? 'running' : 'stopped'}"></span> ${escapeHtml(b.status || '-')}</td>
+                <td><button class="btn btn-sm btn-danger" onclick="bridges.delete('${escapeHtml(b.name)}')">🗑️ 删除</button></td>
             </tr>
         `).join('');
     },
@@ -599,9 +641,9 @@ const security = {
             } else {
                 tbody.innerHTML = roleData.roles.map(r => `
                     <tr>
-                        <td><strong>${r.name}</strong></td>
-                        <td><code>${r.permissions.join(', ')}</code></td>
-                        <td><button class="btn btn-sm btn-danger" onclick="security.deleteRole('${r.name}')">🗑️ 删除</button></td>
+                        <td><strong>${escapeHtml(r.name)}</strong></td>
+                        <td><code>${escapeHtml((r.permissions||[]).join(', '))}</code></td>
+                        <td><button class="btn btn-sm btn-danger" onclick="security.deleteRole('${escapeHtml(r.name)}')">🗑️ 删除</button></td>
                     </tr>
                 `).join('');
             }
@@ -729,7 +771,7 @@ const retain = {
             const d = await api.get('/api/retain');
             const tbody = document.getElementById('retainTable');
             if (d.success && d.messages && d.messages.length) {
-                tbody.innerHTML = d.messages.map(m => `<tr><td>${m}</td><td><button class="btn btn-sm btn-danger" onclick="retain.delete('${m}')">🗑️ 删除</button></td></tr>`).join('');
+                tbody.innerHTML = d.messages.map(m => `<tr><td>${escapeHtml(m)}</td><td><button class="btn btn-sm btn-danger" onclick="retain.delete('${escapeHtml(m)}')">🗑️ 删除</button></td></tr>`).join('');
             } else { tbody.innerHTML = '<tr><td colspan="2" class="empty">暂无保留消息</td></tr>'; }
         } catch(e) { document.getElementById('retainTable').innerHTML = '<tr><td colspan="2" class="empty">加载失败</td></tr>'; }
     },
@@ -781,7 +823,7 @@ const logsOps = {
             const d = await api.get('/api/logs/operations');
             const tbody = document.getElementById('opsLogTable');
             if (d.success && d.logs && d.logs.length) {
-                tbody.innerHTML = d.logs.map(l => `<tr><td>${l.created_at}</td><td>${l.username||''}</td><td>${l.action||''}</td><td>${(l.detail||'').substring(0,60)}</td></tr>`).join('');
+                tbody.innerHTML = d.logs.map(l => `<tr><td>${escapeHtml(l.created_at||'')}</td><td>${escapeHtml(l.username||'')}</td><td>${escapeHtml(l.action||'')}</td><td>${escapeHtml((l.detail||'').substring(0,60))}</td></tr>`).join('');
             } else { tbody.innerHTML = '<tr><td colspan="4" class="empty">暂无操作日志</td></tr>'; }
         } catch(e) { document.getElementById('opsLogTable').innerHTML = '<tr><td colspan="4" class="empty">加载失败</td></tr>'; }
     },
@@ -794,7 +836,7 @@ const topicTree = {
             const d = await api.get('/api/topics');
             const tbody = document.getElementById('topicTreeTable');
             if (d.success && d.topics && d.topics.length) {
-                tbody.innerHTML = d.topics.map(t => `<tr><td style="font-family:monospace;">${t.topic}</td><td>${(t.raw||'').substring(0,80)}</td></tr>`).join('');
+                tbody.innerHTML = d.topics.map(t => `<tr><td style="font-family:monospace;">${escapeHtml(t.topic)}</td><td>${escapeHtml((t.raw||'').substring(0,80))}</td></tr>`).join('');
             } else { tbody.innerHTML = '<tr><td colspan="2" class="empty">暂无主题数据</td></tr>'; }
         } catch(e) { document.getElementById('topicTreeTable').innerHTML = '<tr><td colspan="2" class="empty">加载失败</td></tr>'; }
     },
@@ -893,9 +935,13 @@ const configIO = {
 };
 
 // ============ 自动刷新 ============
-setInterval(() => {
-    const activePage = document.querySelector('.page.active');
-    if (activePage) {
+let refreshTimer = null;
+
+function startAutoRefresh() {
+    if (refreshTimer) clearInterval(refreshTimer);
+    refreshTimer = setInterval(() => {
+        const activePage = document.querySelector('.page.active');
+        if (!activePage) return;
         const id = activePage.id.replace('page-', '');
         if (id === 'dashboard') loadDashboard();
         if (id === 'logs') logs.refresh();
@@ -905,10 +951,11 @@ setInterval(() => {
         if (id === 'logs-ops') logsOps.refresh();
         if (id === 'topic-tree') topicTree.refresh();
         if (id === 'certs') certs.refresh();
-    }
-}, 5000);
+    }, 30000); // 30秒
+}
 
 // ============ 初始化 ============
 window.addEventListener('DOMContentLoaded', () => {
     auth.init();
+    startAutoRefresh();
 });
