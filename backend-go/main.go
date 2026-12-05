@@ -92,6 +92,7 @@ var (
 	BackupDir     = "/var/backups/mosquitto-webui"
 
 	WebuiDir      = ""  // set in main()
+	mosqRunDir    = ""  // set in bootstrapMosquitto()
 
 	AllowedOrigin = getEnvDefault("ALLOWED_ORIGIN", "*")
 
@@ -651,15 +652,15 @@ func getUptime() string {
 
 func reloadMosquitto() map[string]interface{} {
 
-	_, err := runCmd("systemctl", "reload", "mosquitto")
+	if mosquittoCmd != nil && mosquittoCmd.Process != nil {
 
-	if err != nil {
+		mosquittoCmd.Process.Signal(syscall.SIGHUP)
 
-		return map[string]interface{}{"success": false, "message": fmt.Sprintf("重载失败: %v", err)}
+		return map[string]interface{}{"success": true, "message": "配置已重载"}
 
 	}
 
-	return map[string]interface{}{"success": true, "message": "配置已重载"}
+	return map[string]interface{}{"success": false, "message": "Mosquitto 未在运行"}
 
 }
 
@@ -667,15 +668,23 @@ func reloadMosquitto() map[string]interface{} {
 
 func restartMosquitto() map[string]interface{} {
 
-	_, err := runCmd("systemctl", "restart", "mosquitto")
+	if mosquittoCmd != nil && mosquittoCmd.Process != nil {
 
-	if err != nil {
+		mosquittoCmd.Process.Kill()
 
-		return map[string]interface{}{"success": false, "message": fmt.Sprintf("重启失败: %v", err)}
+		mosquittoCmd.Wait()
 
 	}
 
-	return map[string]interface{}{"success": true, "message": "已重启"}
+	bootstrapMosquitto()
+
+	if mosquittoCmd != nil && mosquittoCmd.Process != nil {
+
+		return map[string]interface{}{"success": true, "message": fmt.Sprintf("Mosquitto 已重启 (PID: %d)", mosquittoCmd.Process.Pid)}
+
+	}
+
+	return map[string]interface{}{"success": false, "message": "重启失败"}
 
 }
 
@@ -683,15 +692,22 @@ func restartMosquitto() map[string]interface{} {
 
 func startMosquitto() map[string]interface{} {
 
-	_, err := runCmd("systemctl", "start", "mosquitto")
+	if mosquittoCmd != nil && mosquittoCmd.Process != nil {
 
-	if err != nil {
-
-		return map[string]interface{}{"success": false, "message": fmt.Sprintf("启动失败: %v", err)}
+		return map[string]interface{}{"success": false, "message": "Mosquitto 已在运行中"}
 
 	}
 
-	return map[string]interface{}{"success": true, "message": "已启动"}
+	// Re-bootstrap
+	bootstrapMosquitto()
+
+	if mosquittoCmd != nil && mosquittoCmd.Process != nil {
+
+		return map[string]interface{}{"success": true, "message": fmt.Sprintf("Mosquitto 已启动 (PID: %d)", mosquittoCmd.Process.Pid)}
+
+	}
+
+	return map[string]interface{}{"success": false, "message": "启动失败"}
 
 }
 
@@ -699,15 +715,19 @@ func startMosquitto() map[string]interface{} {
 
 func stopMosquitto() map[string]interface{} {
 
-	_, err := runCmd("systemctl", "stop", "mosquitto")
+	if mosquittoCmd != nil && mosquittoCmd.Process != nil {
 
-	if err != nil {
+		mosquittoCmd.Process.Kill()
 
-		return map[string]interface{}{"success": false, "message": fmt.Sprintf("停止失败: %v", err)}
+		mosquittoCmd.Wait()
+
+		mosquittoCmd = nil
+
+		return map[string]interface{}{"success": true, "message": "Mosquitto 已停止"}
 
 	}
 
-	return map[string]interface{}{"success": true, "message": "已停止"}
+	return map[string]interface{}{"success": false, "message": "Mosquitto 未在运行"}
 
 }
 
@@ -715,7 +735,10 @@ func stopMosquitto() map[string]interface{} {
 
 func getLogs() map[string]interface{} {
 
-	logFile := "/var/log/mosquitto/mosquitto.log"
+	logFile := filepath.Join(mosqRunDir, "log", "mosquitto.log")
+	if mosqRunDir == "" {
+		logFile = "/var/log/mosquitto/mosquitto.log"
+	}
 
 	data, err := os.ReadFile(logFile)
 
@@ -825,14 +848,16 @@ func saveAlerts(alerts map[string]string) map[string]interface{} {
 
 func getConfig() map[string]interface{} {
 
-	data, err := os.ReadFile(MosqConf)
-
+	confFile := filepath.Join(mosqRunDir, "mosquitto.conf")
+	data, err := os.ReadFile(confFile)
 	if err != nil {
-
-		return map[string]interface{}{"success": false, "message": err.Error()}
-
+		if MosqConf != "" {
+			data, err = os.ReadFile(MosqConf)
+		}
+		if err != nil {
+			return map[string]interface{}{"success": false, "message": err.Error()}
+		}
 	}
-
 	return map[string]interface{}{"success": true, "config": string(data)}
 
 }
@@ -841,14 +866,14 @@ func getConfig() map[string]interface{} {
 
 func saveConfig(newConfig string) map[string]interface{} {
 
-	err := os.WriteFile(MosqConf, []byte(newConfig), 0600)
-
-	if err != nil {
-
-		return map[string]interface{}{"success": false, "message": err.Error()}
-
+	confFile := filepath.Join(mosqRunDir, "mosquitto.conf")
+	if mosqRunDir == "" {
+		confFile = MosqConf
 	}
-
+	err := os.WriteFile(confFile, []byte(newConfig), 0600)
+	if err != nil {
+		return map[string]interface{}{"success": false, "message": err.Error()}
+	}
 	return map[string]interface{}{"success": true, "message": "配置已保存，请重载生效"}
 
 }
@@ -857,14 +882,14 @@ func saveConfig(newConfig string) map[string]interface{} {
 
 func getListeners() map[string]interface{} {
 
-	data, err := os.ReadFile(MosqConf)
-
-	if err != nil {
-
-		return map[string]interface{}{"success": false, "message": err.Error()}
-
+	confFile := filepath.Join(mosqRunDir, "mosquitto.conf")
+	data, err := os.ReadFile(confFile)
+	if err != nil && MosqConf != "" {
+		data, err = os.ReadFile(MosqConf)
 	}
-
+	if err != nil {
+		return map[string]interface{}{"success": false, "message": err.Error()}
+	}
 	listeners := []map[string]interface{}{}
 
 	for _, line := range strings.Split(string(data), "\n") {
@@ -2410,6 +2435,7 @@ func bootstrapMosquitto() {
 
 	// 创建运行时目录
 	runDir := filepath.Join(baseDir, "run")
+	mosqRunDir = runDir
 	os.MkdirAll(filepath.Join(runDir, "certs"), 0755)
 	os.MkdirAll(filepath.Join(runDir, "data"), 0755)
 	os.MkdirAll(filepath.Join(runDir, "log"), 0755)
