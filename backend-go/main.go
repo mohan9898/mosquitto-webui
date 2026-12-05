@@ -1169,7 +1169,7 @@ func mqttMessageHandler(client paho.Client, msg paho.Message) {
 	m := mqttMessage{
 		Topic:   msg.Topic(),
 		Payload: string(msg.Payload()),
-		QoS:     msg.Qos(),
+		QoS:     int(msg.Qos()),
 		Time:    time.Now().Format("2006-01-02 15:04:05"),
 	}
 	mqttMessages = append(mqttMessages, m)
