@@ -1,184 +1,1079 @@
-name: Build Mosquitto WebUI
+package main
 
-on:
-  push:
-    branches: [main]
-    tags: ['v*']
-  workflow_dispatch:
+import (
+	"crypto/rand"
+	"crypto/sha256"
+	"database/sql"
+	"encoding/json"
+	"fmt"
+	"io"
+	"log"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"time"
 
-jobs:
-  build-deb:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
+	"github.com/eclipse/paho.mqtt.golang"
+	"github.com/golang-jwt/jwt/v5"
+	_ "modernc.org/sqlite"
+)
 
-      - name: Compile Mosquitto
-        run: |
-          chmod +x build/compile-mosquitto.sh
-          sudo ./build/compile-mosquitto.sh
+// ============ 配置 ============
+const (
+	Host          = "0.0.0.0"
+	Port          = 8081
+	MosqConf      = "/etc/mosquitto/mosquitto.conf"
+	MosqBin       = "/usr/local/sbin/mosquitto"
+	DBPath        = "/var/lib/mosquitto-webui/webui.db"
+	JWTSecret     = "mosquitto-webui-secret-2026-change-me"
+	JWTExpireHrs  = 24
+	PasswdFile    = "/etc/mosquitto/passwd"
+	BridgeConfDir = "/etc/mosquitto/bridges"
+	SecDB         = "/var/lib/mosquitto/dynamic-security.json"
+	BackupDir     = "/var/backups/mosquitto-webui"
+	WebuiDir      = "/usr/local/share/mosquitto-webui"
+)
 
-      - name: Build .deb
-        run: |
-          chmod +x packaging/build-deb.sh
-          packaging/build-deb.sh
-          cp /tmp/mosquitto-webui_*.deb ./
+var db *sql.DB
 
-      - name: Upload .deb artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: mosquitto-webui-deb
-          path: mosquitto-webui_*.deb
+// ============ SQLite 数据库 ============
+func initDB() error {
+	dir := filepath.Dir(DBPath)
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		return fmt.Errorf("无法创建数据库目录: %v", err)
+	}
 
-  build-binary:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
+	var err error
+	db, err = sql.Open("sqlite", DBPath)
+	if err != nil {
+		return fmt.Errorf("无法打开数据库: %v", err)
+	}
 
-      - name: Compile Mosquitto (static)
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y build-essential cmake libssl-dev libc-ares-dev uuid-dev pkg-config libsystemd-dev libcjson-dev xsltproc docbook-xsl
-          mkdir -p /tmp/mosquitto-bin/stage
-          cd /tmp/mosquitto-bin
-          curl -fsSL "https://mosquitto.org/files/source/mosquitto-2.1.4.tar.gz" -o mosquitto.tar.gz
-          tar xzf mosquitto.tar.gz
-          cd mosquitto-2.1.4
-          mkdir build && cd build
-          cmake .. \
-            -DCMAKE_INSTALL_PREFIX=/tmp/mosquitto-bin/stage \
-            -DWITH_TLS=ON \
-            -DWITH_SRV=ON \
-            -DWITH_WEBSOCKETS=ON \
-            -DWITH_WEBSOCKETS_BUILTIN=ON \
-            -DWITH_PERSISTENCE=ON \
-            -DWITH_PLUGIN_PERSIST_SQLITE=ON \
-            -DWITH_SYSTEMD=OFF \
-            -DINC_BRIDGE_SUPPORT=ON \
-            -DWITH_CTRL_SHELL=OFF \
-            -DWITH_STATIC_LIBRARIES=OFF \
-            -DWITH_LTO=OFF \
-            -DWITH_TESTS=OFF \
-            -DWITH_HTTP_API=OFF
-          make -j"$(nproc)"
-          make install
+	db.SetMaxOpenConns(1) // SQLite 单写
 
-      - name: Install deps + PyInstaller
-        run: pip3 install --quiet flask flask-cors paho-mqtt websocket-client bcrypt PyJWT pyinstaller
+	if _, err := db.Exec(`
+		CREATE TABLE IF NOT EXISTS users (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			username TEXT UNIQUE NOT NULL,
+			password_hash TEXT NOT NULL,
+			salt TEXT NOT NULL,
+			role TEXT DEFAULT 'admin',
+			created_at TEXT DEFAULT (datetime('now')),
+			updated_at TEXT DEFAULT (datetime('now'))
+		)
+	`); err != nil {
+		return fmt.Errorf("创建 users 表失败: %v", err)
+	}
 
-      - name: Create PyInstaller spec
-        run: |
-          STAGE=/tmp/mosquitto-bin/stage
-          mkdir -p "${STAGE}/webui"
-          cp -r webui/* "${STAGE}/webui/"
-          mkdir -p "${STAGE}/backend"
-          cp backend/server.py "${STAGE}/backend/server.py"
-          cp backend/requirements.txt "${STAGE}/backend/requirements.txt"
-          cd "${STAGE}/backend"
-          python3 -c "
-          spec = '''block_cipher = None
-          a = Analysis(['server.py'], pathex=[], binaries=[], datas=[('../webui', 'webui')],
-              hiddenimports=[], hookspath=[], hooksconfig={}, runtime_hooks=[],
-              excludes=[], cipher=block_cipher, noarchive=False)
-          pyz = PYZ(a.pure, a.zipped_data, cipher=block_cipher)
-          exe = EXE(pyz, a.scripts, a.binaries, a.zipfiles, a.datas, [],
-              name='mosquitto-webui-backend', debug=False, strip=False, upx=True,
-              upx_exclude=[], runtime_tmpdir=None, console=True)
-          '''
-          with open('server.spec', 'w') as f:
-              f.write(spec)
-          "
+	if _, err := db.Exec(`
+		CREATE TABLE IF NOT EXISTS settings (
+			key TEXT PRIMARY KEY,
+			value TEXT,
+			updated_at TEXT DEFAULT (datetime('now'))
+		)
+	`); err != nil {
+		return fmt.Errorf("创建 settings 表失败: %v", err)
+	}
 
-      - name: Build single binary
-        run: |
-          STAGE=/tmp/mosquitto-bin/stage
-          cd "${STAGE}/backend"
-          pyinstaller server.spec --distpath "${STAGE}" --workpath /tmp/build --noconfirm
+	if _, err := db.Exec(`
+		CREATE TABLE IF NOT EXISTS operation_logs (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			username TEXT,
+			action TEXT,
+			detail TEXT,
+			created_at TEXT DEFAULT (datetime('now'))
+		)
+	`); err != nil {
+		return fmt.Errorf("创建 operation_logs 表失败: %v", err)
+	}
 
-          cd "${STAGE}"
-          python3 -c "
-          launcher = '''#!/bin/bash
-          set -e
-          TMPDIR=\$(mktemp -d)
-          trap \"rm -rf \${TMPDIR}\" EXIT
-          cd \${TMPDIR}
-          tail -n +1 \${0} | tar xzf -
-          RUNDIR=/opt/mosquitto
-          mkdir -p \${RUNDIR}/etc \${RUNDIR}/var/lib/mosquitto \${RUNDIR}/var/lib/mosquitto-webui \${RUNDIR}/var/log/mosquitto \${RUNDIR}/var/run/mosquitto \${RUNDIR}/etc/certs
-          openssl req -x509 -nodes -days 3650 -newkey rsa:2048 \
-              -keyout \${RUNDIR}/etc/certs/server.key \
-              -out \${RUNDIR}/etc/certs/server.crt \
-              -subj "/CN=mosquitto-webui" 2>/dev/null
-          chmod 600 \${RUNDIR}/etc/certs/server.key
-          cat > \${TMPDIR}/mosquitto.conf << 'CONF'
-          pid_file /opt/mosquitto/var/run/mosquitto/mosquitto.pid
-          persistence true
-          persistence_location /opt/mosquitto/var/lib/mosquitto/
-          listener 1883
-          allow_anonymous true
-          listener 8883
-          protocol mqtt
-          certfile /opt/mosquitto/etc/certs/server.crt
-          keyfile /opt/mosquitto/etc/certs/server.key
-          tls_version tlsv1.2
-          allow_anonymous true
-          listener 8080
-          protocol websockets
-          allow_anonymous true
-          log_dest file /opt/mosquitto/var/log/mosquitto/mosquitto.log
-          log_dest stdout
-          CONF
-          cp -r \${TMPDIR}/webui/* \${RUNDIR}/share/mosquitto-webui/ 2>/dev/null || mkdir -p \${RUNDIR}/share/mosquitto-webui && cp -r \${TMPDIR}/webui/* \${RUNDIR}/share/mosquitto-webui/
-          \${TMPDIR}/mosquitto -c \${TMPDIR}/mosquitto.conf &
-          MPID=\$!
-          sleep 2
-          cd \${RUNDIR}/share/mosquitto-webui
-          \${TMPDIR}/mosquitto-webui-backend &
-          BPID=\$!
-          echo ==========================================
-          echo Mosquitto Web UI Started!
-          echo MQTT: 1883 | WebSocket: 8080
-          echo Web UI: http://localhost:8081
-          echo Account: admin / admin123
-          echo ==========================================
-          wait -n \$MPID \$BPID
-          '''
-          with open('launcher.sh', 'w') as f:
-              f.write(launcher)
-          "
-          chmod +x launcher.sh
-          cp "${STAGE}/sbin/mosquitto" "${STAGE}/mosquitto"
-          tar czf /tmp/payload.tar.gz mosquitto webui/ mosquitto-webui-backend launcher.sh
-          echo '#!/bin/bash' > mosquitto-webui.bin
-          echo 'SKIP_LINES=1' >> mosquitto-webui.bin
-          cat /tmp/payload.tar.gz >> mosquitto-webui.bin
-          chmod +x mosquitto-webui.bin
+	// 检查是否有用户，没有则创建默认 admin
+	var count int
+	db.QueryRow("SELECT COUNT(*) FROM users").Scan(&count)
+	if count == 0 {
+		salt := generateSalt()
+		pwHash := hashPassword("admin123", salt)
+		_, err = db.Exec(
+			"INSERT INTO users (username, password_hash, salt, role) VALUES (?, ?, ?, 'admin')",
+			"admin", pwHash, salt)
+		if err != nil {
+			return fmt.Errorf("创建默认用户失败: %v", err)
+		}
+		fmt.Println("[DB] 数据库初始化完成，默认账号: admin / admin123")
+	}
 
-      - name: Copy binary to workspace
-        run: cp /tmp/mosquitto-bin/stage/mosquitto-webui.bin ./mosquitto-webui.bin
+	return nil
+}
 
-      - name: Upload binary artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: mosquitto-webui-binary
-          path: mosquitto-webui.bin
+// ============ 密码工具 ============
+func generateSalt() string {
+	b := make([]byte, 16)
+	if _, err := rand.Read(b); err != nil {
+		// fallback: time-based (should never happen)
+		for i := range b {
+			b[i] = byte(time.Now().UnixNano() >> uint(i*8))
+		}
+	}
+	return fmt.Sprintf("%x", b)
+}
 
-  release:
-    needs: [build-deb, build-binary]
-    runs-on: ubuntu-latest
-    if: startsWith(github.ref, 'refs/tags/')
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v4
+func hashPassword(password, salt string) string {
+	h := sha256.New()
+	h.Write([]byte(password + salt))
+	return fmt.Sprintf("%x", h.Sum(nil))
+}
 
-      - name: Download all artifacts
-        uses: actions/download-artifact@v4
-        with:
-          path: artifacts
+func verifyPassword(password, salt, hash string) bool {
+	return hashPassword(password, salt) == hash
+}
 
-      - name: Create Release
-        uses: softprops/action-gh-release@v1
-        with:
-          files: |
-            artifacts/mosquitto-webui-deb/*.deb
-            artifacts/mosquitto-webui-binary/*.bin
+// ============ JWT 工具 ============
+func jwtEncode(payload map[string]interface{}) (string, error) {
+	token := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims(payload))
+	token.Claims.(jwt.MapClaims)["exp"] = time.Now().Add(JWTExpireHrs * time.Hour).Unix()
+	return token.SignedString([]byte(JWTSecret))
+}
+
+func jwtDecode(tokenStr string) (jwt.MapClaims, error) {
+	token, err := jwt.Parse(tokenStr, func(token *jwt.Token) (interface{}, error) {
+		if _, ok := token.Method.(*jwt.SigningMethodHMAC); !ok {
+			return nil, fmt.Errorf("unexpected signing method: %v", token.Header["alg"])
+		}
+		return []byte(JWTSecret), nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	if claims, ok := token.Claims.(jwt.MapClaims); ok && token.Valid {
+		return claims, nil
+	}
+	return nil, fmt.Errorf("invalid token")
+}
+
+// ============ 认证 ============
+func requireAuth(r *http.Request) (jwt.MapClaims, bool) {
+	auth := r.Header.Get("Authorization")
+	if !strings.HasPrefix(auth, "Bearer ") {
+		return nil, false
+	}
+	token := strings.TrimPrefix(auth, "Bearer ")
+	claims, err := jwtDecode(token)
+	if err != nil {
+		return nil, false
+	}
+	return claims, true
+}
+
+func apiLogin(username, password string) map[string]interface{} {
+	var pwHash, salt, role string
+	err := db.QueryRow(
+		"SELECT password_hash, salt, role FROM users WHERE username = ?", username,
+	).Scan(&pwHash, &salt, &role)
+	if err != nil {
+		return map[string]interface{}{"success": false, "message": "用户名或密码错误"}
+	}
+	if !verifyPassword(password, salt, pwHash) {
+		return map[string]interface{}{"success": false, "message": "用户名或密码错误"}
+	}
+	token, err := jwtEncode(map[string]interface{}{
+		"username": username,
+		"role":     role,
+	})
+	if err != nil {
+		return map[string]interface{}{"success": false, "message": "Token 生成失败"}
+	}
+	return map[string]interface{}{
+		"success": true,
+		"token":   token,
+		"username": username,
+		"role":    role,
+	}
+}
+
+func apiRegister(username, password string) map[string]interface{} {
+	var count int
+	db.QueryRow("SELECT COUNT(*) FROM users").Scan(&count)
+	if count > 0 {
+		return map[string]interface{}{"success": false, "message": "系统已初始化，不允许注册新用户"}
+	}
+	salt := generateSalt()
+	pwHash := hashPassword(password, salt)
+	_, err := db.Exec(
+		"INSERT INTO users (username, password_hash, salt) VALUES (?, ?, ?)",
+		username, pwHash, salt)
+	if err != nil {
+		return map[string]interface{}{"success": false, "message": fmt.Sprintf("注册失败: %v", err)}
+	}
+	return map[string]interface{}{"success": true, "message": "注册成功，请登录"}
+}
+
+func apiChangePassword(oldPassword, newPassword string) map[string]interface{} {
+	var pwHash, salt string
+	err := db.QueryRow(
+		"SELECT password_hash, salt FROM users WHERE username = 'admin'", "",
+	).Scan(&pwHash, &salt)
+	if err != nil {
+		return map[string]interface{}{"success": false, "message": "用户不存在"}
+	}
+	if !verifyPassword(oldPassword, salt, pwHash) {
+		return map[string]interface{}{"success": false, "message": "旧密码错误"}
+	}
+	newSalt := generateSalt()
+	newHash := hashPassword(newPassword, newSalt)
+	_, err = db.Exec(
+		"UPDATE users SET password_hash = ?, salt = ?, updated_at = datetime('now') WHERE username = 'admin'",
+		newHash, newSalt)
+	if err != nil {
+		return map[string]interface{}{"success": false, "message": fmt.Sprintf("修改失败: %v", err)}
+	}
+	return map[string]interface{}{"success": true, "message": "密码修改成功"}
+}
+
+func apiGetSettings() map[string]interface{} {
+	rows, err := db.Query("SELECT key, value FROM settings")
+	if err != nil {
+		return map[string]interface{}{"success": false, "message": err.Error()}
+	}
+	defer rows.Close()
+	settings := make(map[string]string)
+	for rows.Next() {
+		var key, value string
+		rows.Scan(&key, &value)
+		settings[key] = value
+	}
+	return map[string]interface{}{"success": true, "settings": settings}
+}
+
+func apiSaveSettings(settings map[string]string) map[string]interface{} {
+	tx, err := db.Begin()
+	if err != nil {
+		return map[string]interface{}{"success": false, "message": err.Error()}
+	}
+	for key, value := range settings {
+		_, err = tx.Exec(
+			"INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?, ?, datetime('now'))",
+			key, value)
+		if err != nil {
+			tx.Rollback()
+			return map[string]interface{}{"success": false, "message": err.Error()}
+		}
+	}
+	tx.Commit()
+	return map[string]interface{}{"success": true, "message": "设置已保存"}
+}
+
+// ============ Mosquitto 控制 ============
+func runCmd(name string, args ...string) (string, error) {
+	cmd := exec.Command(name, args...)
+	out, err := cmd.Output()
+	if err != nil {
+		if ee, ok := err.(*exec.ExitError); ok {
+			return string(ee.Stderr), err
+		}
+		return "", err
+	}
+	return string(out), nil
+}
+
+func getMosquittoStatus() map[string]interface{} {
+	out, err := runCmd("systemctl", "is-active", "mosquitto")
+	if err != nil {
+		return map[string]interface{}{"running": false, "status": "error", "error": err.Error()}
+	}
+	status := strings.TrimSpace(out)
+	if status == "active" {
+		uptime := getUptime()
+		return map[string]interface{}{"running": true, "status": "running", "uptime": uptime}
+	}
+	if status == "inactive" {
+		return map[string]interface{}{"running": false, "status": "stopped"}
+	}
+	return map[string]interface{}{"running": false, "status": status}
+}
+
+func getUptime() string {
+	out, err := runCmd("systemctl", "show", "mosquitto", "--property=ActiveEnterTimestamp")
+	if err != nil {
+		return "unknown"
+	}
+	parts := strings.SplitN(out, "=", 2)
+	if len(parts) == 2 {
+		return strings.TrimSpace(parts[1])
+	}
+	return "unknown"
+}
+
+func reloadMosquitto() map[string]interface{} {
+	_, err := runCmd("systemctl", "reload", "mosquitto")
+	if err != nil {
+		return map[string]interface{}{"success": false, "message": fmt.Sprintf("重载失败: %v", err)}
+	}
+	return map[string]interface{}{"success": true, "message": "配置已重载"}
+}
+
+func restartMosquitto() map[string]interface{} {
+	_, err := runCmd("systemctl", "restart", "mosquitto")
+	if err != nil {
+		return map[string]interface{}{"success": false, "message": fmt.Sprintf("重启失败: %v", err)}
+	}
+	return map[string]interface{}{"success": true, "message": "已重启"}
+}
+
+func getConfig() map[string]interface{} {
+	data, err := os.ReadFile(MosqConf)
+	if err != nil {
+		return map[string]interface{}{"success": false, "message": err.Error()}
+	}
+	return map[string]interface{}{"success": true, "config": string(data)}
+}
+
+func saveConfig(newConfig string) map[string]interface{} {
+	err := os.WriteFile(MosqConf, []byte(newConfig), 0644)
+	if err != nil {
+		return map[string]interface{}{"success": false, "message": err.Error()}
+	}
+	return map[string]interface{}{"success": true, "message": "配置已保存，请重载生效"}
+}
+
+func getListeners() map[string]interface{} {
+	data, err := os.ReadFile(MosqConf)
+	if err != nil {
+		return map[string]interface{}{"success": false, "message": err.Error()}
+	}
+	listeners := []map[string]interface{}{}
+	for _, line := range strings.Split(string(data), "\n") {
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "listener") {
+			parts := strings.Fields(line)
+			if len(parts) >= 2 {
+				protocol := "tcp"
+				if len(parts) > 2 {
+					protocol = parts[2]
+				}
+				listeners = append(listeners, map[string]interface{}{
+					"port":   parts[1],
+					"protocol": protocol,
+					"raw":    line,
+				})
+			}
+		}
+	}
+	return map[string]interface{}{"success": true, "listeners": listeners}
+}
+
+func getStats() map[string]interface{} {
+	out, err := runCmd("systemctl", "status", "mosquitto")
+	if err != nil {
+		return map[string]interface{}{"success": false, "message": err.Error()}
+	}
+	return map[string]interface{}{"success": true, "output": out}
+}
+
+// ============ 用户管理 ============
+func getUsers() map[string]interface{} {
+	out, err := runCmd("mosquitto_passwd", "-l", PasswdFile)
+	if err != nil {
+		return map[string]interface{}{"success": false, "message": err.Error()}
+	}
+	users := []map[string]string{}
+	for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
+		if strings.TrimSpace(line) != "" {
+			users = append(users, map[string]string{"username": strings.TrimSpace(line)})
+		}
+	}
+	return map[string]interface{}{"success": true, "users": users}
+}
+
+func addUser(username, password string) map[string]interface{} {
+	_, err := runCmd("mosquitto_passwd", "-b", PasswdFile, username, password)
+	if err != nil {
+		return map[string]interface{}{"success": false, "message": err.Error()}
+	}
+	return map[string]interface{}{"success": true, "message": fmt.Sprintf("用户 %s 已添加", username)}
+}
+
+func deleteUser(username string) map[string]interface{} {
+	_, err := runCmd("mosquitto_passwd", "-D", PasswdFile, username)
+	if err != nil {
+		return map[string]interface{}{"success": false, "message": err.Error()}
+	}
+	return map[string]interface{}{"success": true, "message": fmt.Sprintf("用户 %s 已删除", username)}
+}
+
+func changePassword(username, password string) map[string]interface{} {
+	_, err := runCmd("mosquitto_passwd", "-b", PasswdFile, username, password)
+	if err != nil {
+		return map[string]interface{}{"success": false, "message": err.Error()}
+	}
+	return map[string]interface{}{"success": true, "message": fmt.Sprintf("用户 %s 密码已修改", username)}
+}
+
+// ============ 连接监控 ============
+func getConnections() map[string]interface{} {
+	out, err := runCmd("ss", "-tn", "state", "established")
+	if err != nil {
+		return map[string]interface{}{"success": false, "message": err.Error()}
+	}
+	clients := []map[string]string{}
+	lines := strings.Split(strings.TrimSpace(out), "\n")
+	for i := 1; i < len(lines); i++ {
+		parts := strings.Fields(lines[i])
+		if len(parts) >= 4 {
+			ipPort := parts[3]
+			ip := ipPort
+			if idx := strings.LastIndex(ipPort, ":"); idx >= 0 {
+				ip = ipPort[:idx]
+			}
+			clients = append(clients, map[string]string{
+				"client_id":  ipPort,
+				"ip":         ip,
+				"connected_at": "-",
+				"username":   "-",
+			})
+		}
+	}
+	return map[string]interface{}{
+		"success": true,
+		"current":  len(clients),
+		"total":    len(clients),
+		"disconnected": 0,
+		"bridges":  0,
+		"clients":  clients,
+	}
+}
+
+// ============ 桥接管理 ============
+func getBridges() map[string]interface{} {
+	bridges := []map[string]string{}
+	entries, err := os.ReadDir(BridgeConfDir)
+	if err == nil {
+		for _, e := range entries {
+			if strings.HasSuffix(e.Name(), ".conf") {
+				bridges = append(bridges, map[string]string{
+					"name":        strings.TrimSuffix(e.Name(), ".conf"),
+					"address":     "-",
+					"topic":       "-",
+					"local_topic": "-",
+					"status":     "unknown",
+				})
+			}
+		}
+	}
+	return map[string]interface{}{"success": true, "bridges": bridges}
+}
+
+func addBridge(name, address, topic, localTopic, direction string) map[string]interface{} {
+	if err := os.MkdirAll(BridgeConfDir, 0755); err != nil {
+		return map[string]interface{}{"success": false, "message": err.Error()}
+	}
+	confPath := filepath.Join(BridgeConfDir, name+".conf")
+	content := fmt.Sprintf("connection %s\naddress %s\n", name, address)
+	if topic != "" {
+		content += fmt.Sprintf("topic %s %s\n", topic, localTopic)
+	}
+	if direction == "both" {
+		content += "topic both\n"
+	}
+	if err := os.WriteFile(confPath, []byte(content), 0644); err != nil {
+		return map[string]interface{}{"success": false, "message": err.Error()}
+	}
+	return map[string]interface{}{"success": true, "message": fmt.Sprintf("桥接 %s 已添加", name)}
+}
+
+func deleteBridge(name string) map[string]interface{} {
+	confPath := filepath.Join(BridgeConfDir, name+".conf")
+	if _, err := os.Stat(confPath); err == nil {
+		os.Remove(confPath)
+	}
+	return map[string]interface{}{"success": true, "message": fmt.Sprintf("桥接 %s 已删除", name)}
+}
+
+// ============ 动态安全 ============
+func readSecurityDB() map[string]interface{} {
+	if _, err := os.Stat(SecDB); err != nil {
+		return map[string]interface{}{"roles": []interface{}{}, "users": []interface{}{}}
+	}
+	data, err := os.ReadFile(SecDB)
+	if err != nil {
+		return map[string]interface{}{"roles": []interface{}{}, "users": []interface{}{}}
+	}
+	var db map[string]interface{}
+	if err := json.Unmarshal(data, &db); err != nil {
+		return map[string]interface{}{"roles": []interface{}{}, "users": []interface{}{}}
+	}
+	if db["roles"] == nil {
+		db["roles"] = []interface{}{}
+	}
+	if db["users"] == nil {
+		db["users"] = []interface{}{}
+	}
+	return db
+}
+
+func writeSecurityDB(db map[string]interface{}) error {
+	data, err := json.MarshalIndent(db, "", "  ")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(SecDB, data, 0644)
+}
+
+func getSecurityStatus() map[string]interface{} {
+	db := readSecurityDB()
+	roles, _ := db["roles"].([]interface{})
+	users, _ := db["users"].([]interface{})
+	aclRules := 0
+	for _, r := range roles {
+		if rm, ok := r.(map[string]interface{}); ok {
+			if acl, ok := rm["acl"].([]interface{}); ok {
+				aclRules += len(acl)
+			}
+		}
+	}
+	return map[string]interface{}{
+		"success": true,
+		"enabled": true,
+		"roles":   len(roles),
+		"users":   len(users),
+		"acl_rules": aclRules,
+	}
+}
+
+func getSecurityRoles() map[string]interface{} {
+	db := readSecurityDB()
+	roles, _ := db["roles"].([]interface{})
+	result := []map[string]interface{}{}
+	for _, r := range roles {
+		if rm, ok := r.(map[string]interface{}); ok {
+			result = append(result, map[string]interface{}{
+				"name":        rm["name"],
+				"permissions": rm["permissions"],
+			})
+		}
+	}
+	return map[string]interface{}{"success": true, "roles": result}
+}
+
+func addSecurityRole(name string, permissions []interface{}) map[string]interface{} {
+	db := readSecurityDB()
+	roles, _ := db["roles"].([]interface{})
+	roles = append(roles, map[string]interface{}{
+		"name":        name,
+		"permissions": permissions,
+	})
+	db["roles"] = roles
+	if err := writeSecurityDB(db); err != nil {
+		return map[string]interface{}{"success": false, "message": err.Error()}
+	}
+	return map[string]interface{}{"success": true, "message": fmt.Sprintf("角色 %s 已添加", name)}
+}
+
+func deleteSecurityRole(name string) map[string]interface{} {
+	db := readSecurityDB()
+	roles, _ := db["roles"].([]interface{})
+	filtered := []interface{}{}
+	for _, r := range roles {
+		if rm, ok := r.(map[string]interface{}); ok {
+			if rm["name"] != name {
+				filtered = append(filtered, r)
+			}
+		}
+	}
+	db["roles"] = filtered
+	if err := writeSecurityDB(db); err != nil {
+		return map[string]interface{}{"success": false, "message": err.Error()}
+	}
+	return map[string]interface{}{"success": true, "message": fmt.Sprintf("角色 %s 已删除", name)}
+}
+
+func addSecurityACL(user, topic, action string) map[string]interface{} {
+	db := readSecurityDB()
+	roles, _ := db["roles"].([]interface{})
+	found := false
+	for _, r := range roles {
+		rm, ok := r.(map[string]interface{})
+		if !ok {
+			continue
+		}
+		if rm["name"] == user {
+			acl, _ := rm["acl"].([]interface{})
+			acl = append(acl, map[string]interface{}{
+				"topic":  topic,
+				"action": action,
+			})
+			rm["acl"] = acl
+			found = true
+			break
+		}
+	}
+	if !found {
+		newRole := map[string]interface{}{
+			"name": user,
+			"acl": []interface{}{
+				map[string]interface{}{"topic": topic, "action": action},
+			},
+		}
+		roles = append(roles, newRole)
+	}
+	db["roles"] = roles
+	if err := writeSecurityDB(db); err != nil {
+		return map[string]interface{}{"success": false, "message": err.Error()}
+	}
+	return map[string]interface{}{"success": true, "message": "ACL 规则已添加"}
+}
+
+// ============ 备份恢复 ============
+func getBackups() map[string]interface{} {
+	if err := os.MkdirAll(BackupDir, 0755); err != nil {
+		return map[string]interface{}{"success": false, "message": err.Error()}
+	}
+	backups := []map[string]interface{}{}
+	entries, _ := os.ReadDir(BackupDir)
+	for _, e := range entries {
+		if strings.HasSuffix(e.Name(), ".tar.gz") {
+			path := filepath.Join(BackupDir, e.Name())
+			info, _ := e.Info()
+			backups = append(backups, map[string]interface{}{
+				"id":   strings.TrimSuffix(e.Name(), ".tar.gz"),
+				"time": info.ModTime().Format("2006-01-02 15:04:05"),
+				"type": "full",
+				"size": info.Size(),
+			})
+		}
+	}
+	return map[string]interface{}{"success": true, "backups": backups}
+}
+
+func exportBackup(typ string) map[string]interface{} {
+	if err := os.MkdirAll(BackupDir, 0755); err != nil {
+		return map[string]interface{}{"success": false, "message": err.Error()}
+	}
+	ts := time.Now().Format("20060102_150405")
+	backupFile := filepath.Join(BackupDir, fmt.Sprintf("backup_%s.tar.gz", ts))
+
+	var files []string
+	if typ == "config" || typ == "all" {
+		files = append(files, MosqConf)
+		files = append(files, PasswdFile)
+	}
+	if typ == "data" || typ == "all" {
+		files = append(files, "/var/lib/mosquitto")
+	}
+
+	args := []string{"czf", backupFile}
+	args = append(args, files...)
+	cmd := exec.Command("tar", args...)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		return map[string]interface{}{"success": false, "message": fmt.Sprintf("备份失败: %v: %s", err, string(out))}
+	}
+	return map[string]interface{}{"success": true, "message": fmt.Sprintf("备份已创建: %s", backupFile)}
+}
+
+func restoreBackup() map[string]interface{} {
+	// 列出可用备份，让用户选择恢复哪个
+	backups := getBackups()
+	if !backups["success"].(bool) {
+		return backups
+	}
+	backupList, _ := backups["backups"].([]map[string]interface{})
+	if len(backupList) == 0 {
+		return map[string]interface{}{"success": false, "message": "没有可用的备份文件"}
+	}
+	// 恢复最新的备份
+	latest := backupList[len(backupList)-1]
+	backupFile := filepath.Join(BackupDir, latest["id"].(string)+".tar.gz")
+	cmd := exec.Command("tar", "xzf", backupFile, "-C", "/")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		return map[string]interface{}{"success": false, "message": fmt.Sprintf("恢复失败: %v: %s", err, string(out))}
+	}
+	return map[string]interface{}{"success": true, "message": fmt.Sprintf("已从 %s 恢复，请重载服务", backupFile)}
+}
+
+// ============ HTTP 处理器 ============
+func writeJSON(w http.ResponseWriter, data interface{}, code int) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Access-Control-Allow-Origin", "*")
+	w.WriteHeader(code)
+	json.NewEncoder(w).Encode(data)
+}
+
+func readBody(r *http.Request) map[string]interface{} {
+	body, err := io.ReadAll(r.Body)
+	if err != nil || len(body) == 0 {
+		return make(map[string]interface{})
+	}
+	var data map[string]interface{}
+	if err := json.Unmarshal(body, &data); err != nil {
+		return make(map[string]interface{})
+	}
+	return data
+}
+
+func handleSystemInfo(w http.ResponseWriter, r *http.Request) {
+	info := map[string]interface{}{
+		"hostname": getHostname(),
+		"os_name":  getOSName(),
+		"os_version": getOSVersion(),
+		"kernel":   getKernelVersion(),
+		"arch":     getArch(),
+		"python_version": "N/A (Go backend)",
+		"mosquitto_version": getMosquittoVersion(),
+		"uptime":   getUptime(),
+	}
+	writeJSON(w, info, 200)
+}
+
+func getHostname() string {
+	h, err := os.Hostname()
+	if err != nil {
+		return "unknown"
+	}
+	return h
+}
+
+func getOSName() string {
+	data, err := os.ReadFile("/etc/os-release")
+	if err != nil {
+		return "unknown"
+	}
+	for _, line := range strings.Split(string(data), "\n") {
+		if strings.HasPrefix(line, "NAME=") {
+			return strings.Trim(strings.TrimPrefix(line, "NAME="), `"`)
+		}
+	}
+	return "unknown"
+}
+
+func getOSVersion() string {
+	data, err := os.ReadFile("/etc/os-release")
+	if err != nil {
+		return "unknown"
+	}
+	for _, line := range strings.Split(string(data), "\n") {
+		if strings.HasPrefix(line, "VERSION=") {
+			return strings.Trim(strings.TrimPrefix(line, "VERSION="), `"`)
+		}
+	}
+	return "unknown"
+}
+
+func getKernelVersion() string {
+	out, err := runCmd("uname", "-r")
+	if err != nil {
+		return "unknown"
+	}
+	return strings.TrimSpace(out)
+}
+
+func getArch() string {
+	out, err := runCmd("uname", "-m")
+	if err != nil {
+		return "unknown"
+	}
+	return strings.TrimSpace(out)
+}
+
+func getMosquittoVersion() string {
+	out, err := runCmd(MosqBin, "-h")
+	if err != nil {
+		return "unknown"
+	}
+	for _, line := range strings.Split(out, "\n") {
+		if strings.Contains(line, "mosquitto version") {
+			parts := strings.Fields(line)
+			for i, p := range parts {
+				if p == "version" && i+1 < len(parts) {
+					return parts[i+1]
+				}
+			}
+		}
+	}
+	return "unknown"
+}
+
+func handleAuthCheck(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, map[string]interface{}{"success": true, "message": "认证系统正常"}, 200)
+}
+
+func handleLogin(w http.ResponseWriter, r *http.Request) {
+	data := readBody(r)
+	username, _ := data["username"].(string)
+	password, _ := data["password"].(string)
+	writeJSON(w, apiLogin(username, password), 200)
+}
+
+func handleRegister(w http.ResponseWriter, r *http.Request) {
+	data := readBody(r)
+	username, _ := data["username"].(string)
+	password, _ := data["password"].(string)
+	writeJSON(w, apiRegister(username, password), 200)
+}
+
+func handleChangePassword(w http.ResponseWriter, r *http.Request) {
+	data := readBody(r)
+	oldPw, _ := data["old_password"].(string)
+	newPw, _ := data["new_password"].(string)
+	writeJSON(w, apiChangePassword(oldPw, newPw), 200)
+}
+
+// GET 路由
+func handleGet(w http.ResponseWriter, r *http.Request) {
+	path := r.URL.Path
+
+	// 公开路由
+	if path == "/api/auth/check" {
+		handleAuthCheck(w, r)
+		return
+	}
+
+	// 需要认证
+	claims, ok := requireAuth(r)
+	if !ok {
+		writeJSON(w, map[string]interface{}{"success": false, "message": "未登录"}, 401)
+		return
+	}
+	_ = claims
+
+	switch path {
+	case "/api/status":
+		writeJSON(w, getMosquittoStatus(), 200)
+	case "/api/config":
+		writeJSON(w, getConfig(), 200)
+	case "/api/listeners":
+		writeJSON(w, getListeners(), 200)
+	case "/api/stats":
+		writeJSON(w, getStats(), 200)
+	case "/api/users":
+		writeJSON(w, getUsers(), 200)
+	case "/api/connections":
+		writeJSON(w, getConnections(), 200)
+	case "/api/bridges":
+		writeJSON(w, getBridges(), 200)
+	case "/api/security":
+		writeJSON(w, getSecurityStatus(), 200)
+	case "/api/security/roles":
+		writeJSON(w, getSecurityRoles(), 200)
+	case "/api/backups":
+		writeJSON(w, getBackups(), 200)
+	case "/api/settings":
+		writeJSON(w, apiGetSettings(), 200)
+	case "/api/system":
+		handleSystemInfo(w, r)
+	default:
+		writeJSON(w, map[string]interface{}{"error": "Not found"}, 404)
+	}
+}
+
+// POST 路由
+func handlePost(w http.ResponseWriter, r *http.Request) {
+	path := r.URL.Path
+	data := readBody(r)
+
+	// 公开路由
+	switch path {
+	case "/api/auth/login":
+		handleLogin(w, r)
+		return
+	case "/api/auth/register":
+		handleRegister(w, r)
+		return
+	case "/api/auth/change-password":
+		handleChangePassword(w, r)
+		return
+	}
+
+	// 需要认证
+	_, ok := requireAuth(r)
+	if !ok {
+		writeJSON(w, map[string]interface{}{"success": false, "message": "未登录"}, 401)
+		return
+	}
+
+	switch path {
+	case "/api/restart":
+		writeJSON(w, restartMosquitto(), 200)
+	case "/api/reload":
+		writeJSON(w, reloadMosquitto(), 200)
+	case "/api/config":
+		cfg, _ := data["config"].(string)
+		writeJSON(w, saveConfig(cfg), 200)
+	case "/api/users":
+		username, _ := data["username"].(string)
+		password, _ := data["password"].(string)
+		writeJSON(w, addUser(username, password), 200)
+	case "/api/users/password":
+		username, _ := data["username"].(string)
+		password, _ := data["password"].(string)
+		writeJSON(w, changePassword(username, password), 200)
+	case "/api/bridges":
+		name, _ := data["name"].(string)
+		address, _ := data["address"].(string)
+		topic, _ := data["topic"].(string)
+		localTopic, _ := data["local_topic"].(string)
+		direction, _ := data["direction"].(string)
+		writeJSON(w, addBridge(name, address, topic, localTopic, direction), 200)
+	case "/api/security/roles":
+		name, _ := data["name"].(string)
+		permissions, _ := data["permissions"].([]interface{})
+		writeJSON(w, addSecurityRole(name, permissions), 200)
+	case "/api/security/acl":
+		user, _ := data["user"].(string)
+		topic, _ := data["topic"].(string)
+		action, _ := data["action"].(string)
+		writeJSON(w, addSecurityACL(user, topic, action), 200)
+	case "/api/backup/config":
+		writeJSON(w, exportBackup("config"), 200)
+	case "/api/backup/data":
+		writeJSON(w, exportBackup("data"), 200)
+	case "/api/backup/all":
+		writeJSON(w, exportBackup("all"), 200)
+	case "/api/backup/config/restore":
+		writeJSON(w, restoreBackup(), 200)
+	case "/api/backup/data/restore":
+		writeJSON(w, restoreBackup(), 200)
+	case "/api/backup/all/restore":
+		writeJSON(w, restoreBackup(), 200)
+	case "/api/settings":
+		settings := make(map[string]string)
+		if s, ok := data["settings"].(map[string]interface{}); ok {
+			for k, v := range s {
+				settings[k] = fmt.Sprintf("%v", v)
+			}
+		}
+		writeJSON(w, apiSaveSettings(settings), 200)
+	default:
+		writeJSON(w, map[string]interface{}{"error": "Not found"}, 404)
+	}
+}
+
+// DELETE 路由
+func handleDelete(w http.ResponseWriter, r *http.Request) {
+	path := r.URL.Path
+
+	_, ok := requireAuth(r)
+	if !ok {
+		writeJSON(w, map[string]interface{}{"success": false, "message": "未登录"}, 401)
+		return
+	}
+
+	parts := strings.Split(path, "/")
+	if len(parts) >= 3 {
+		switch parts[1] {
+		case "api":
+			if len(parts) >= 4 {
+				switch parts[2] {
+				case "users":
+					writeJSON(w, deleteUser(parts[3]), 200)
+					return
+				case "bridges":
+					writeJSON(w, deleteBridge(parts[3]), 200)
+					return
+				case "security":
+					if parts[3] == "roles" && len(parts) >= 5 {
+						writeJSON(w, deleteSecurityRole(parts[4]), 200)
+						return
+					}
+				}
+			}
+		}
+	}
+	writeJSON(w, map[string]interface{}{"error": "Not found"}, 404)
+}
+
+// OPTIONS 路由 (CORS)
+func handleOptions(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Access-Control-Allow-Origin", "*")
+	w.Header().Set("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
+	w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
+	w.WriteHeader(204)
+}
+
+// 静态文件服务
+func serveStatic(w http.ResponseWriter, r *http.Request) {
+	// 防止路径穿越：用 filepath.Clean + 前缀检查
+	cleanPath := filepath.Clean(r.URL.Path)
+	if strings.HasPrefix(cleanPath, "..") {
+		http.NotFound(w, r)
+		return
+	}
+	filePath := filepath.Join(WebuiDir, cleanPath)
+	if _, err := os.Stat(filePath); err != nil {
+		// SPA fallback: 返回 index.html
+		filePath = filepath.Join(WebuiDir, "index.html")
+	}
+
+	http.ServeFile(w, r, filePath)
+}
+
+// ============ MQTT 订阅 (后台) ============
+var mqttClient paho.Client
+
+func startMQTTSubscriber() {
+	opts := paho.NewClientOptions()
+	opts.AddBroker("tcp://localhost:1883")
+	opts.SetClientID("mosquitto-webui-backend")
+	opts.SetAutoReconnect(true)
+	opts.SetConnectRetry(true)
+
+	opts.OnConnect = func(c paho.Client) {
+		log.Println("[MQTT] 已连接到 Mosquitto Broker")
+		if token := c.Subscribe("mosquitto/webui/#", 0, mqttMessageHandler); token.Wait() && token.Error() != nil {
+			log.Printf("[MQTT] 订阅失败: %v", token.Error())
+		}
+	}
+	opts.OnConnectionLost = func(c paho.Client, err error) {
+		log.Printf("[MQTT] 连接断开: %v", err)
+	}
+
+	mqttClient = paho.NewClient(opts)
+	if token := mqttClient.Connect(); token.Wait() && token.Error() != nil {
+		log.Printf("[MQTT] 连接失败: %v", token.Error())
+	}
+}
+
+func mqttMessageHandler(client paho.Client, msg paho.Message) {
+	log.Printf("[MQTT] 收到消息: topic=%s qos=%d", msg.Topic(), msg.QoS())
+}
+
+// ============ 主函数 ============
+func main() {
+	// 初始化数据库
+	if err := initDB(); err != nil {
+		log.Fatalf("数据库初始化失败: %v", err)
+	}
+	defer db.Close()
+
+	// 启动 MQTT 订阅
+	go startMQTTSubscriber()
+
+	// 注册路由
+	mux := http.NewServeMux()
+
+	// API 路由
+	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case http.MethodGet:
+			handleGet(w, r)
+		case http.MethodPost:
+			handlePost(w, r)
+		case http.MethodDelete:
+			handleDelete(w, r)
+		case http.MethodOptions:
+			handleOptions(w, r)
+		default:
+			writeJSON(w, map[string]interface{}{"error": "Method not allowed"}, 405)
+		}
+	})
+
+	// 静态文件
+	mux.HandleFunc("/", serveStatic)
+
+	addr := fmt.Sprintf("%s:%d", Host, Port)
+	fmt.Printf("Mosquitto Web UI 后端启动于 http://%s\n", addr)
+	fmt.Printf("数据库: %s\n", DBPath)
+	fmt.Printf("默认账号: admin / admin123 (首次登录后请修改密码)\n")
+
+	log.Fatal(http.ListenAndServe(addr, mux))
+}
