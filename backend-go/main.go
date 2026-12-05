@@ -91,7 +91,7 @@ var (
 
 	BackupDir     = "/var/backups/mosquitto-webui"
 
-	WebuiDir      = "/usr/local/share/mosquitto-webui"
+	WebuiDir      = ""  // set in main()
 
 	AllowedOrigin = getEnvDefault("ALLOWED_ORIGIN", "*")
 
@@ -2517,9 +2517,11 @@ func main() {
 	// 启动 Mosquitto Broker
 	bootstrapMosquitto()
 
-	// 设置数据库路径为可执行文件同目录
+	// 设置路径为可执行文件同目录
 	if exe, err := os.Executable(); err == nil {
-		DBPath = filepath.Join(filepath.Dir(exe), "webui.db")
+		exeDir := filepath.Dir(exe)
+		DBPath = filepath.Join(exeDir, "webui.db")
+		WebuiDir = filepath.Join(exeDir, "webui")
 	}
 
 	// 初始化数据库
