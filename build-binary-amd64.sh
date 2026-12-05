@@ -47,8 +47,15 @@ CGO_ENABLED=0 go build -ldflags="-s -w" -o "${STAGE}/mosquitto-webui" .
 cd "${STAGE}"
 
 cp "${STAGE}/sbin/mosquitto" "${STAGE}/mosquitto"
+
+# Bundle shared libraries that mosquitto depends on
+mkdir -p "${STAGE}/libs"
+ldd "${STAGE}/mosquitto" | grep "=> /" | awk '{print $3}' | while read lib; do
+  cp -L "$lib" "${STAGE}/libs/" 2>/dev/null || true
+done
+
 # Package as .tar.gz (no launcher.sh - Go backend handles startup)
-tar czf "${WORKSPACE}/mosquitto-webui_amd64.tar.gz" -C "${STAGE}" mosquitto webui/ mosquitto-webui
+tar czf "${WORKSPACE}/mosquitto-webui_amd64.tar.gz" -C "${STAGE}" mosquitto webui/ mosquitto-webui libs/
 
 # Verify
 echo "=== Verification ==="
