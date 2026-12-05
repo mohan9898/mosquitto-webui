@@ -29,7 +29,7 @@ func getEnvDefault(key, fallback string) string {
 	return fallback
 }
 
-const (
+var (
 	Host          = "0.0.0.0"
 	Port          = 8081
 	MosqConf      = "/etc/mosquitto/mosquitto.conf"
@@ -42,7 +42,7 @@ const (
 	SecDB         = "/var/lib/mosquitto/dynamic-security.json"
 	BackupDir     = "/var/backups/mosquitto-webui"
 	WebuiDir      = "/usr/local/share/mosquitto-webui"
-	AllowedOrigin = getEnvDefault("ALLOWED_ORIGIN", "*") // 生产环境设为具体域名
+	AllowedOrigin = getEnvDefault("ALLOWED_ORIGIN", "*")
 )
 
 var db *sql.DB
