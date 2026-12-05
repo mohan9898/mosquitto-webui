@@ -50,10 +50,7 @@ cd "${STAGE}"
 cat > launcher.sh << 'LAUNCHER'
 #!/bin/bash
 set -e
-TMPDIR=$(mktemp -d)
-trap "rm -rf ${TMPDIR}" EXIT
-cd ${TMPDIR}
-tail -n +3 ${0} | tar xzf -
+BASEDIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 RUNDIR=/opt/mosquitto
 mkdir -p ${RUNDIR}/etc ${RUNDIR}/var/lib/mosquitto ${RUNDIR}/var/lib/mosquitto-webui ${RUNDIR}/var/log/mosquitto ${RUNDIR}/var/run/mosquitto ${RUNDIR}/etc/certs
 openssl req -x509 -nodes -days 3650 -newkey rsa:2048 \
@@ -79,11 +76,11 @@ allow_anonymous true
 log_dest file /opt/mosquitto/var/log/mosquitto/mosquitto.log
 log_dest stdout
 CONF
-cp -r ${TMPDIR}/webui/* ${RUNDIR}/share/mosquitto-webui/ 2>/dev/null || mkdir -p ${RUNDIR}/share/mosquitto-webui && cp -r ${TMPDIR}/webui/* ${RUNDIR}/share/mosquitto-webui/
-${TMPDIR}/mosquitto -c ${TMPDIR}/mosquitto.conf &
+cp -r ${BASEDIR}/webui/* ${RUNDIR}/share/mosquitto-webui/ 2>/dev/null || mkdir -p ${RUNDIR}/share/mosquitto-webui && cp -r ${BASEDIR}/webui/* ${RUNDIR}/share/mosquitto-webui/
+${BASEDIR}/mosquitto -c /tmp/mosquitto.conf &
 MPID=$!
 sleep 2
-${TMPDIR}/mosquitto-webui &
+${BASEDIR}/mosquitto-webui &
 BPID=$!
 echo ==========================================
 echo Mosquitto Web UI Started!
@@ -96,15 +93,10 @@ LAUNCHER
 
 chmod +x launcher.sh
 cp "${STAGE}/sbin/mosquitto" "${STAGE}/mosquitto"
-tar czf /tmp/payload.tar.gz mosquitto webui/ mosquitto-webui launcher.sh
-echo '#!/bin/bash' > mosquitto-webui_amd64.bin
-echo 'SKIP_LINES=1' >> mosquitto-webui_amd64.bin
-cat /tmp/payload.tar.gz >> mosquitto-webui_amd64.bin
-chmod +x mosquitto-webui_amd64.bin
-cp mosquitto-webui_amd64.bin "${WORKSPACE}/"
+# Package as .tar.gz
+tar czf "${WORKSPACE}/mosquitto-webui_amd64.tar.gz" -C "${STAGE}" mosquitto webui/ mosquitto-webui launcher.sh
 
 # Verify
 echo "=== Verification ==="
-ls -la "${WORKSPACE}/mosquitto-webui_amd64.bin"
-file "${WORKSPACE}/mosquitto-webui_amd64.bin"
+ls -la "${WORKSPACE}/mosquitto-webui_amd64.tar.gz"
 echo "=== Build complete ==="
