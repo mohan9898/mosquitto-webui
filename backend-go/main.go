@@ -2456,7 +2456,8 @@ log_dest stdout
 	mosquittoCmd.Stdout = os.Stdout
 	mosquittoCmd.Stderr = os.Stderr
 	if err := mosquittoCmd.Start(); err != nil {
-		log.Fatalf("启动 mosquitto 失败: %v", err)
+		log.Printf("⚠️ 启动 mosquitto 失败: %v（Web UI 仍可用，但 MQTT 功能不可用）", err)
+		return
 	}
 	log.Printf("Mosquitto Broker 已启动 (PID: %d)", mosquittoCmd.Process.Pid)
 
