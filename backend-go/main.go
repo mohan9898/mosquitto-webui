@@ -1801,9 +1801,7 @@ func handleAuthCheck(w http.ResponseWriter, r *http.Request) {
 
 
 
-func handleLogin(w http.ResponseWriter, r *http.Request) {
-
-	data := readBody(w, r)
+func handleLogin(w http.ResponseWriter, r *http.Request, data map[string]interface{}) {
 
 	username, _ := data["username"].(string)
 
@@ -1817,9 +1815,7 @@ func handleLogin(w http.ResponseWriter, r *http.Request) {
 
 
 
-func handleRegister(w http.ResponseWriter, r *http.Request) {
-
-	data := readBody(w, r)
+func handleRegister(w http.ResponseWriter, r *http.Request, data map[string]interface{}) {
 
 	username, _ := data["username"].(string)
 
@@ -1831,7 +1827,7 @@ func handleRegister(w http.ResponseWriter, r *http.Request) {
 
 
 
-func handleChangePassword(w http.ResponseWriter, r *http.Request) {
+func handleChangePassword(w http.ResponseWriter, r *http.Request, data map[string]interface{}) {
 
 	claims, ok := requireAuth(r)
 
@@ -1842,8 +1838,6 @@ func handleChangePassword(w http.ResponseWriter, r *http.Request) {
 		return
 
 	}
-
-	data := readBody(w, r)
 
 	oldPw, _ := data["old_password"].(string)
 
@@ -1967,6 +1961,8 @@ func handlePost(w http.ResponseWriter, r *http.Request) {
 
 	path := r.URL.Path
 
+	data := readBody(w, r)
+
 
 
 	// 公开路由
@@ -1975,19 +1971,19 @@ func handlePost(w http.ResponseWriter, r *http.Request) {
 
 	case "/api/auth/login":
 
-		handleLogin(w, r)
+		handleLogin(w, r, data)
 
 		return
 
 	case "/api/auth/register":
 
-		handleRegister(w, r)
+		handleRegister(w, r, data)
 
 		return
 
 	case "/api/auth/change-password":
 
-		handleChangePassword(w, r)
+		handleChangePassword(w, r, data)
 
 		return
 
