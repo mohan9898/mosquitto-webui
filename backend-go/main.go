@@ -34,6 +34,7 @@ const (
 	SecDB         = "/var/lib/mosquitto/dynamic-security.json"
 	BackupDir     = "/var/backups/mosquitto-webui"
 	WebuiDir      = "/usr/local/share/mosquitto-webui"
+	AllowedOrigin = "*" // 生产环境改为具体域名，如 "https://your-domain.com"
 )
 
 var db *sql.DB
@@ -120,9 +121,16 @@ func generateSalt() string {
 }
 
 func hashPassword(password, salt string) string {
+	// Key stretching: iterate SHA256 10000 times to slow brute-force
 	h := sha256.New()
 	h.Write([]byte(password + salt))
-	return fmt.Sprintf("%x", h.Sum(nil))
+	sum := h.Sum(nil)
+	for i := 0; i < 10000; i++ {
+		h.Reset()
+		h.Write(sum)
+		sum = h.Sum(nil)
+	}
+	return fmt.Sprintf("%x", sum)
 }
 
 func verifyPassword(password, salt, hash string) bool {
@@ -209,10 +217,10 @@ func apiRegister(username, password string) map[string]interface{} {
 	return map[string]interface{}{"success": true, "message": "注册成功，请登录"}
 }
 
-func apiChangePassword(oldPassword, newPassword string) map[string]interface{} {
+func apiChangePassword(username, oldPassword, newPassword string) map[string]interface{} {
 	var pwHash, salt string
 	err := db.QueryRow(
-		"SELECT password_hash, salt FROM users WHERE username = 'admin'", "",
+		"SELECT password_hash, salt FROM users WHERE username = ?", username,
 	).Scan(&pwHash, &salt)
 	if err != nil {
 		return map[string]interface{}{"success": false, "message": "用户不存在"}
@@ -223,8 +231,8 @@ func apiChangePassword(oldPassword, newPassword string) map[string]interface{} {
 	newSalt := generateSalt()
 	newHash := hashPassword(newPassword, newSalt)
 	_, err = db.Exec(
-		"UPDATE users SET password_hash = ?, salt = ?, updated_at = datetime('now') WHERE username = 'admin'",
-		newHash, newSalt)
+		"UPDATE users SET password_hash = ?, salt = ?, updated_at = datetime('now') WHERE username = ?",
+		newHash, newSalt, username)
 	if err != nil {
 		return map[string]interface{}{"success": false, "message": fmt.Sprintf("修改失败: %v", err)}
 	}
@@ -633,8 +641,10 @@ func getBackups() map[string]interface{} {
 	entries, _ := os.ReadDir(BackupDir)
 	for _, e := range entries {
 		if strings.HasSuffix(e.Name(), ".tar.gz") {
-			path := filepath.Join(BackupDir, e.Name())
-			info, _ := e.Info()
+			info, err := e.Info()
+			if err != nil {
+				continue // 跳过无法读取的文件信息
+			}
 			backups = append(backups, map[string]interface{}{
 				"id":   strings.TrimSuffix(e.Name(), ".tar.gz"),
 				"time": info.ModTime().Format("2006-01-02 15:04:05"),
@@ -694,12 +704,14 @@ func restoreBackup() map[string]interface{} {
 // ============ HTTP 处理器 ============
 func writeJSON(w http.ResponseWriter, data interface{}, code int) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.Header().Set("Access-Control-Allow-Origin", "*")
+	w.Header().Set("Access-Control-Allow-Origin", AllowedOrigin)
 	w.WriteHeader(code)
 	json.NewEncoder(w).Encode(data)
 }
 
 func readBody(r *http.Request) map[string]interface{} {
+	// 限制 body 大小 1MB，防止恶意大请求撑爆内存
+	r.Body = http.MaxBytesReader(nil, r.Body, 1<<20)
 	body, err := io.ReadAll(r.Body)
 	if err != nil || len(body) == 0 {
 		return make(map[string]interface{})
@@ -812,10 +824,16 @@ func handleRegister(w http.ResponseWriter, r *http.Request) {
 }
 
 func handleChangePassword(w http.ResponseWriter, r *http.Request) {
+	claims, ok := requireAuth(r)
+	if !ok {
+		writeJSON(w, map[string]interface{}{"success": false, "message": "未登录"}, 401)
+		return
+	}
 	data := readBody(r)
 	oldPw, _ := data["old_password"].(string)
 	newPw, _ := data["new_password"].(string)
-	writeJSON(w, apiChangePassword(oldPw, newPw), 200)
+	username, _ := claims["username"].(string)
+	writeJSON(w, apiChangePassword(username, oldPw, newPw), 200)
 }
 
 // GET 路由
@@ -984,7 +1002,7 @@ func handleDelete(w http.ResponseWriter, r *http.Request) {
 
 // OPTIONS 路由 (CORS)
 func handleOptions(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Access-Control-Allow-Origin", "*")
+	w.Header().Set("Access-Control-Allow-Origin", AllowedOrigin)
 	w.Header().Set("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
 	w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
 	w.WriteHeader(204)
