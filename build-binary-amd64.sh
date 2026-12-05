@@ -5,7 +5,8 @@ WORKSPACE="$(pwd)"
 sudo apt-get update
 sudo apt-get install -y build-essential cmake libssl-dev \
   libc-ares-dev uuid-dev pkg-config libsystemd-dev \
-  libcjson-dev xsltproc docbook-xsl golang-go
+  libcjson-dev xsltproc docbook-xsl golang-go \
+  curl libsqlite3-dev
 
 mkdir -p /tmp/mosquitto-bin/stage
 cd /tmp/mosquitto-bin
@@ -101,3 +102,9 @@ echo 'SKIP_LINES=1' >> mosquitto-webui.bin
 cat /tmp/payload.tar.gz >> mosquitto-webui.bin
 chmod +x mosquitto-webui.bin
 cp mosquitto-webui.bin "${WORKSPACE}/"
+
+# Verify
+echo "=== Verification ==="
+ls -la "${WORKSPACE}/mosquitto-webui.bin"
+file "${WORKSPACE}/mosquitto-webui.bin"
+echo "=== Build complete ==="

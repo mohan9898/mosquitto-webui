@@ -12,12 +12,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: 编译 Mosquitto + Go 后端 + 打包 .deb
+      - name: Build .deb (AMD64)
         run: |
           sudo apt-get update
           sudo apt-get install -y build-essential cmake libssl-dev \
             libc-ares-dev uuid-dev pkg-config libsystemd-dev \
-            libcjson-dev xsltproc docbook-xsl golang-go
+            libcjson-dev xsltproc docbook-xsl golang-go \
+            curl libsqlite3-dev
           chmod +x build/compile-mosquitto.sh
           sudo ./build/compile-mosquitto.sh
           cd backend-go
@@ -30,11 +31,10 @@ jobs:
           cd ..
           chmod +x packaging/build-deb.sh
           packaging/build-deb.sh
-          ls -la /tmp/*.deb
           cp /tmp/mosquitto-webui_*.deb ./
           ls -la *.deb
 
-      - name: 上传 .deb 产物
+      - name: Upload .deb artifact
         uses: actions/upload-artifact@v4
         with:
           name: mosquitto-webui-deb-amd64
@@ -46,33 +46,15 @@ jobs:
       - uses: actions/checkout@v4
       - uses: docker/setup-qemu-action@v3
 
-      - name: 编译 Mosquitto + Go 后端 + 打包 .deb (ARM64)
+      - name: Build .deb (ARM64)
         run: |
           docker run --rm --platform linux/arm64 \
             -v "${{ github.workspace }}:/workspace" \
             -w /workspace \
             ubuntu:24.04 \
-            bash -c "apt-get update && apt-get install -y build-essential cmake libssl-dev \
-              libc-ares-dev uuid-dev pkg-config libsystemd-dev \
-              libcjson-dev xsltproc docbook-xsl golang-go \
-              curl libsqlite3-dev && \
-              chmod +x build/compile-mosquitto.sh && \
-              ./build/compile-mosquitto.sh && \
-              cd backend-go && \
-              export GOFLAGS=-mod=mod && \
-              export GOPATH=/tmp/gopath && \
-              export GOCACHE=/tmp/gocache && \
-              export GOOS=linux && \
-              export GOARCH=arm64 && \
-              mkdir -p /tmp/mosquitto-bin/stage && \
-              go mod download && \
-              CGO_ENABLED=0 go build -ldflags='-s -w' -o /tmp/mosquitto-bin/stage/mosquitto-webui . && \
-              cd .. && \
-              chmod +x packaging/build-deb.sh && \
-              packaging/build-deb.sh && \
-              cp /tmp/mosquitto-webui_*.deb /workspace/"
+            bash build-deb-arm64.sh
 
-      - name: 上传 .deb 产物
+      - name: Upload .deb artifact
         uses: actions/upload-artifact@v4
         with:
           name: mosquitto-webui-deb-arm64
@@ -83,15 +65,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: 编译 Mosquitto + Go 后端 + 打包 .bin (AMD64)
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y build-essential cmake libssl-dev \
-            libc-ares-dev uuid-dev pkg-config libsystemd-dev \
-            libcjson-dev xsltproc docbook-xsl golang-go
-          bash build-binary-amd64.sh
+      - name: Build .bin (AMD64)
+        run: bash build-binary-amd64.sh
 
-      - name: 上传二进制产物
+      - name: Upload binary artifact
         uses: actions/upload-artifact@v4
         with:
           name: mosquitto-webui-binary-amd64
@@ -103,7 +80,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: docker/setup-qemu-action@v3
 
-      - name: 编译 Mosquitto + Go 后端 + 打包 .bin (ARM64)
+      - name: Build .bin (ARM64)
         run: |
           docker run --rm --platform linux/arm64 \
             -v "${{ github.workspace }}:/workspace" \
@@ -111,7 +88,7 @@ jobs:
             ubuntu:24.04 \
             bash build-binary-arm64.sh
 
-      - name: 上传二进制产物
+      - name: Upload binary artifact
         uses: actions/upload-artifact@v4
         with:
           name: mosquitto-webui-binary-arm64
@@ -126,13 +103,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: 下载所有产物
+      - name: Download all artifacts
         uses: actions/download-artifact@v4
         with:
           path: artifacts
           merge-multiple: true
 
-      - name: 发布 Release
+      - name: Create Release
         uses: softprops/action-gh-release@v1
         with:
           files: |
