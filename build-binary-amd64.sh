@@ -58,7 +58,7 @@ openssl req -x509 -nodes -days 3650 -newkey rsa:2048 \
     -out ${RUNDIR}/etc/certs/server.crt \
     -subj "/CN=mosquitto-webui" 2>/dev/null
 chmod 600 ${RUNDIR}/etc/certs/server.key
-cat > ${TMPDIR}/mosquitto.conf << 'CONF'
+cat > /tmp/mosquitto.conf << 'CONF'
 pid_file /opt/mosquitto/var/run/mosquitto/mosquitto.pid
 persistence true
 persistence_location /opt/mosquitto/var/lib/mosquitto/
