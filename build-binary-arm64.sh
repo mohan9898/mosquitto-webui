@@ -1,9 +1,9 @@
 #!/bin/bash
-# Arm64 binary build script (runs inside arm64 Docker container)
+# Arm64 binary build script (runs natively on ubuntu-24.04-arm)
 set -e
-WORKSPACE="$(cd "$(dirname "$0")" && pwd)"
-apt-get update
-apt-get install -y build-essential cmake libssl-dev \
+WORKSPACE="$(pwd)"
+sudo apt-get update
+sudo apt-get install -y build-essential cmake libssl-dev \
   libc-ares-dev uuid-dev pkg-config libsystemd-dev \
   libcjson-dev xsltproc docbook-xsl golang-go \
   curl libsqlite3-dev
@@ -34,15 +34,13 @@ make install
 
 STAGE=/tmp/mosquitto-bin/stage
 mkdir -p "${STAGE}/webui"
-cp -r /workspace/webui/* "${STAGE}/webui/"
+cp -r "${WORKSPACE}/webui/"* "${STAGE}/webui/"
 
-# Compile Go backend (cross-compile for arm64)
-cd /workspace/backend-go
+# Compile Go backend (native arm64, no cross-compile needed)
+cd "${WORKSPACE}/backend-go"
 export GOFLAGS=-mod=mod
 export GOPATH=/tmp/gopath
 export GOCACHE=/tmp/gocache
-export GOOS=linux
-export GOARCH=arm64
 go mod download
 CGO_ENABLED=0 go build -ldflags="-s -w" -o "${STAGE}/mosquitto-webui" .
 
@@ -103,4 +101,10 @@ echo '#!/bin/bash' > mosquitto-webui.bin
 echo 'SKIP_LINES=1' >> mosquitto-webui.bin
 cat /tmp/payload.tar.gz >> mosquitto-webui.bin
 chmod +x mosquitto-webui.bin
-cp mosquitto-webui.bin /workspace/
+cp mosquitto-webui.bin "${WORKSPACE}/"
+
+# Verify
+echo "=== Verification ==="
+ls -la "${WORKSPACE}/mosquitto-webui.bin"
+file "${WORKSPACE}/mosquitto-webui.bin"
+echo "=== Build complete ==="
