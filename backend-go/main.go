@@ -148,7 +148,7 @@ func verifyPassword(password, salt, hash string) bool {
 // ============ JWT 工具 ============
 func jwtEncode(payload map[string]interface{}) (string, error) {
 	token := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims(payload))
-	token.Claims.(jwt.MapClaims)["exp"] = time.Now().Add(JWTExpireHrs * time.Hour).Unix()
+	token.Claims.(jwt.MapClaims)["exp"] = time.Now().Add(time.Duration(JWTExpireHrs) * time.Hour).Unix()
 	return token.SignedString([]byte(JWTSecret))
 }
 
