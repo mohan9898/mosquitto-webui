@@ -27,6 +27,7 @@ jobs:
           mkdir -p /tmp/mosquitto-bin/stage
           go mod download
           CGO_ENABLED=0 go build -ldflags="-s -w" -o /tmp/mosquitto-bin/stage/mosquitto-webui .
+          cd ..
           chmod +x packaging/build-deb.sh
           packaging/build-deb.sh
 
@@ -63,6 +64,7 @@ jobs:
               mkdir -p /tmp/mosquitto-bin/stage && \
               go mod download && \
               CGO_ENABLED=0 go build -ldflags='-s -w' -o /tmp/mosquitto-bin/stage/mosquitto-webui . && \
+              cd .. && \
               chmod +x packaging/build-deb.sh && \
               packaging/build-deb.sh && \
               cp /tmp/mosquitto-webui_*.deb /workspace/"
