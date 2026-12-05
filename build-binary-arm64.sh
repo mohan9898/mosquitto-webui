@@ -46,55 +46,9 @@ CGO_ENABLED=0 go build -ldflags="-s -w" -o "${STAGE}/mosquitto-webui" .
 
 cd "${STAGE}"
 
-# Generate launcher
-cat > launcher.sh << 'LAUNCHER'
-#!/bin/bash
-set -e
-BASEDIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-RUNDIR=/opt/mosquitto
-mkdir -p ${RUNDIR}/etc ${RUNDIR}/var/lib/mosquitto ${RUNDIR}/var/lib/mosquitto-webui ${RUNDIR}/var/log/mosquitto ${RUNDIR}/var/run/mosquitto ${RUNDIR}/etc/certs
-openssl req -x509 -nodes -days 3650 -newkey rsa:2048 \
-    -keyout ${RUNDIR}/etc/certs/server.key \
-    -out ${RUNDIR}/etc/certs/server.crt \
-    -subj "/CN=mosquitto-webui" 2>/dev/null
-chmod 600 ${RUNDIR}/etc/certs/server.key
-cat > /tmp/mosquitto.conf << 'CONF'
-pid_file /opt/mosquitto/var/run/mosquitto/mosquitto.pid
-persistence true
-persistence_location /opt/mosquitto/var/lib/mosquitto/
-listener 1883
-allow_anonymous true
-listener 8883
-protocol mqtt
-certfile /opt/mosquitto/etc/certs/server.crt
-keyfile /opt/mosquitto/etc/certs/server.key
-tls_version tlsv1.2
-allow_anonymous true
-listener 8080
-protocol websockets
-allow_anonymous true
-log_dest file /opt/mosquitto/var/log/mosquitto/mosquitto.log
-log_dest stdout
-CONF
-cp -r ${BASEDIR}/webui/* ${RUNDIR}/share/mosquitto-webui/ 2>/dev/null || mkdir -p ${RUNDIR}/share/mosquitto-webui && cp -r ${BASEDIR}/webui/* ${RUNDIR}/share/mosquitto-webui/
-${BASEDIR}/mosquitto -c /tmp/mosquitto.conf &
-MPID=$!
-sleep 2
-${BASEDIR}/mosquitto-webui &
-BPID=$!
-echo ==========================================
-echo Mosquitto Web UI Started!
-echo MQTT: 1883 | WebSocket: 8080
-echo Web UI: http://localhost:8081
-echo Account: admin / admin123
-echo ==========================================
-wait -n $MPID $BPID
-LAUNCHER
-
-chmod +x launcher.sh
 cp "${STAGE}/sbin/mosquitto" "${STAGE}/mosquitto"
-# Package as .tar.gz
-tar czf "${WORKSPACE}/mosquitto-webui_arm64.tar.gz" -C "${STAGE}" mosquitto webui/ mosquitto-webui launcher.sh
+# Package as .tar.gz (no launcher.sh - Go backend handles startup)
+tar czf "${WORKSPACE}/mosquitto-webui_arm64.tar.gz" -C "${STAGE}" mosquitto webui/ mosquitto-webui
 
 # Verify
 echo "=== Verification ==="
