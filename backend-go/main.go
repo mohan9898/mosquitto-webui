@@ -209,7 +209,9 @@ func initDB() error {
 
 	var count int
 
-	db.QueryRow("SELECT COUNT(*) FROM users").Scan(&count)
+	if err := db.QueryRow("SELECT COUNT(*) FROM users").Scan(&count); err != nil {
+		return fmt.Errorf("查询用户表失败: %v", err)
+	}
 
 	if count == 0 {
 
@@ -383,15 +385,19 @@ func apiLogin(username, password string) map[string]interface{} {
 
 	).Scan(&pwHash, &salt, &role)
 
+	log.Printf("[LOGIN] query err=%v hash=%q salt=%q", err, pwHash, salt)
+
 	if err != nil {
 
-		return map[string]interface{}{"success": false, "message": "用户名或密码错误"}
+		return map[string]interface{}{"success": false, "message": "用户名或密码错误: 用户不存在"}
 
 	}
 
 	if !verifyPassword(password, salt, pwHash) {
 
-		return map[string]interface{}{"success": false, "message": "用户名或密码错误"}
+		log.Printf("[LOGIN] password mismatch: input=%q hash=%q", password, pwHash)
+
+		return map[string]interface{}{"success": false, "message": "用户名或密码错误: 密码不匹配"}
 
 	}
 
@@ -1803,6 +1809,8 @@ func handleLogin(w http.ResponseWriter, r *http.Request) {
 
 	password, _ := data["password"].(string)
 
+	log.Printf("[LOGIN] attempt: user=%q", username)
+
 	writeJSON(w, apiLogin(username, password), 200)
 
 }
@@ -1958,8 +1966,6 @@ func handleGet(w http.ResponseWriter, r *http.Request) {
 func handlePost(w http.ResponseWriter, r *http.Request) {
 
 	path := r.URL.Path
-
-	data := readBody(w, r)
 
 
 
