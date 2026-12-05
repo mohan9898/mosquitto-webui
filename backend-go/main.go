@@ -8,7 +8,6 @@ import (
 	"crypto/rsa"
 
 	"crypto/sha256"
-	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
 
@@ -2389,7 +2388,7 @@ func getMQTTMessages() []mqttMessage {
 // ============ 启动 Mosquitto Broker ============
 var mosquittoCmd *exec.Cmd
 
-func startMosquitto() {
+func bootstrapMosquitto() {
 	// 获取可执行文件所在目录
 	exe, err := os.Executable()
 	if err != nil {
@@ -2510,7 +2509,7 @@ func generateSelfSignedCert(certFile, keyFile string) error {
 func main() {
 
 	// 启动 Mosquitto Broker
-	startMosquitto()
+	bootstrapMosquitto()
 
 	// 初始化数据库
 
