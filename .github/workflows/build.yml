@@ -13,26 +13,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Build .deb (AMD64)
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y build-essential cmake libssl-dev \
-            libc-ares-dev uuid-dev pkg-config libsystemd-dev \
-            libcjson-dev xsltproc docbook-xsl golang-go \
-            curl libsqlite3-dev
-          chmod +x build/compile-mosquitto.sh
-          sudo ./build/compile-mosquitto.sh
-          cd backend-go
-          export GOFLAGS=-mod=mod
-          export GOPATH=/tmp/gopath
-          export GOCACHE=/tmp/gocache
-          mkdir -p /tmp/mosquitto-bin/stage
-          go mod download
-          CGO_ENABLED=0 go build -ldflags="-s -w" -o /tmp/mosquitto-bin/stage/mosquitto-webui .
-          cd ..
-          chmod +x packaging/build-deb.sh
-          packaging/build-deb.sh
-          cp /tmp/mosquitto-webui_*.deb ./
-          ls -la *.deb
+        run: bash build-deb-amd64.sh
 
       - name: Upload .deb artifact
         uses: actions/upload-artifact@v4
