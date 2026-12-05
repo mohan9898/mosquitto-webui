@@ -5,7 +5,8 @@ WORKSPACE="$(cd "$(dirname "$0")" && pwd)"
 apt-get update
 apt-get install -y build-essential cmake libssl-dev \
   libc-ares-dev uuid-dev pkg-config libsystemd-dev \
-  libcjson-dev xsltproc docbook-xsl golang-go
+  libcjson-dev xsltproc docbook-xsl golang-go \
+  curl libsqlite3-dev
 
 mkdir -p /tmp/mosquitto-bin/stage
 cd /tmp/mosquitto-bin
