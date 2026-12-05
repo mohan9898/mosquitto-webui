@@ -51,7 +51,7 @@ set -e
 TMPDIR=$(mktemp -d)
 trap "rm -rf ${TMPDIR}" EXIT
 cd ${TMPDIR}
-tail -n +1 ${0} | tar xzf -
+tail -n +3 ${0} | tar xzf -
 RUNDIR=/opt/mosquitto
 mkdir -p ${RUNDIR}/etc ${RUNDIR}/var/lib/mosquitto ${RUNDIR}/var/lib/mosquitto-webui ${RUNDIR}/var/log/mosquitto ${RUNDIR}/var/run/mosquitto ${RUNDIR}/etc/certs
 openssl req -x509 -nodes -days 3650 -newkey rsa:2048 \
