@@ -63,7 +63,7 @@ sudo systemctl status mosquitto-webui
 >
 > **包含内容**：
 > - `mosquitto` — MQTT Broker 主程序（编译好的 ELF 二进制）
-> - `mosquitto-webui-backend` — PyInstaller 打包的 Python 后端（单文件可执行）
+> - `mosquitto-webui` — Go 编译的后端（单静态二进制，零依赖）
 > - `webui/` — Web UI 前端静态文件
 > - `launcher.sh` — 启动脚本（生成 TLS 证书、创建目录、启动服务）
 >
@@ -124,7 +124,7 @@ Web UI 自动检测并显示当前系统信息，包括：
 | 系统版本 | 系统版本号（如 22.04、12） | `/etc/os-release` VERSION 字段 |
 | 内核版本 | Linux 内核版本 | `uname -r` |
 | 系统架构 | CPU 架构（x86_64、aarch64） | `uname -m` |
-| Python 版本 | 后端 Python 版本 | `platform.python_version()` |
+| Go 版本 | 后端 Go 版本 | `mosquitto-webui -version` 或运行时检测 |
 | Mosquitto 版本 | Broker 版本号 | `mosquitto -h` 输出 |
 | 主机名 | 服务器主机名 | `socket.gethostname()` |
 | 运行时间 | 系统运行时间 | `uptime -p` |
@@ -326,7 +326,8 @@ sudo dpkg -r mosquitto-webui
 
 ```
 /opt/mosquitto/
-├── sbin/mosquitto          # Broker 主程序
+├── sbin/mosquitto          # Broker 主程序 (C 二进制)
+├── bin/mosquitto-webui     # Web UI 后端 (Go 二进制)
 ├── etc/mosquitto.conf      # 主配置文件
 ├── etc/passwd              # 用户密码文件
 ├── etc/bridges/            # 桥接配置目录
@@ -351,14 +352,18 @@ sudo dpkg -r mosquitto-webui
 ```bash
 # 安装编译依赖
 sudo apt-get update
-sudo apt-get install -y build-essential cmake \
+sudo apt-get install -y build-essential cmake golang-go \
   libssl-dev libc-ares-dev uuid-dev pkg-config \
-  libsystemd-dev libcjson-dev xsltproc docbook-xsl \
-  python3-pip
+  libsystemd-dev libcjson-dev xsltproc docbook-xsl
 
 # 编译 Mosquitto
 chmod +x build/compile-mosquitto.sh
 sudo ./build/compile-mosquitto.sh
+
+# 编译 Go 后端
+cd backend-go
+go mod download
+CGO_ENABLED=0 go build -ldflags="-s -w" -o mosquitto-webui .
 
 # 打包 .deb
 chmod +x packaging/build-deb.sh
@@ -374,7 +379,7 @@ chmod +x packaging/build-deb.sh
 ```bash
 sudo ss -tlnp | grep 8081
 ```
-如有冲突，修改 `backend/server.py` 中的 `PORT = 8081`。
+如有冲突，修改 `backend-go/main.go` 中的 `Port = 8081`。
 
 ### Q: MQTT 连接不上？
 检查 1883 端口：
@@ -389,7 +394,7 @@ sudo ss -tlnp | grep 1883
 - 在客户端跳过证书验证
 
 ### Q: 如何修改 Web UI 端口？
-编辑 `backend/server.py`，修改 `PORT = 8081` 为所需端口。
+编辑 `backend-go/main.go`，修改 `Port = 8081` 为所需端口。
 
 ### Q: 忘记密码？
 ```bash
@@ -403,12 +408,13 @@ sudo sqlite3 /opt/mosquitto/var/lib/mosquitto-webui/webui.db \
 ✅ **支持。** .deb 和 .bin 均兼容 Debian 13。原因：
 - .deb 基于 Ubuntu 24.04 (glibc 2.39) 编译，Debian 13 使用 glibc 2.41+，向后兼容
 - .bin 中的 mosquitto 二进制动态链接 glibc，只要目标系统 glibc ≥ 构建环境即可
-- Python 依赖（flask、paho-mqtt 等）在 .deb 安装时自动 pip install，兼容 Python 3.13
+- Go 后端编译为静态二进制（CGO_ENABLED=0），零系统依赖
+- **不再需要 Python**，后端是纯 Go 单二进制
 
 ```bash
 # Debian 13 安装 .deb
 sudo apt update
-sudo apt install -y python3 python3-pip openssl libssl3
+sudo apt install -y openssl libssl3
 wget https://github.com/mohan9898/mosquitto-webui/releases/latest/download/mosquitto-webui_2.1.4-1.1.0_amd64.deb
 sudo dpkg -i mosquitto-webui_2.1.4-1.1.0_amd64.deb
 ```
@@ -422,7 +428,7 @@ sudo dpkg -i mosquitto-webui_2.1.4-1.1.0_amd64.deb
 | 开机自启 | ✅ 支持 | ❌ 不支持 |
 | 卸载 | `dpkg -r` | 删除文件即可 |
 | 适用场景 | 长期运行的服务器 | 快速测试/临时使用 |
-| 依赖 | 自动安装 python3 等 | 需系统已有 python3 |
+| 依赖 | 仅需 openssl + libssl3 | 仅需 openssl |
 
 ---
 
@@ -435,16 +441,18 @@ sudo dpkg -i mosquitto-webui_2.1.4-1.1.0_amd64.deb
 ├─────────────────────────────────────────┤
 │   前端: HTML + CSS + JavaScript         │
 ├─────────────────────────────────────────┤
-│   后端: Python HTTP Server (server.py)  │
-│   SQLite 数据库 + JWT 认证              │
+│   后端: Go 单二进制 (mosquitto-webui)   │
+│   SQLite + JWT 认证 (零 Python 依赖)   │
 ├────────────────┬────────────────────────┤
 │  Mosquitto     │  REST API              │
-│  Broker        │  控制命令              │
+│  Broker (C)    │  控制命令              │
 │  :1883 MQTT    │  配置读写              │
 │  :8883 MQTT/TLS│  用户/ACL管理          │
 │  :8080 WS      │  日志/统计             │
 └────────────────┴────────────────────────┘
 ```
+
+> 🔄 v2.1.0 起后端从 Python 重写为 Go，**零 Python 依赖**，部署只需 mosquitto + Go 二进制两个文件。
 
 ---
 
