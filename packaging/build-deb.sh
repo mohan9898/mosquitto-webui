@@ -120,7 +120,7 @@ Version: ${PKG_VERSION}
 Section: net
 Priority: optional
 Architecture: ${ARCH}
-Depends: python3, python3-pip, mosquitto (>= 2.0)
+Depends: python3, python3-pip, openssl, libssl3
 Maintainer: agoraflux <29398217@qq.com>
 Description: Mosquitto MQTT Broker + 中文 Web UI 控制端
  Mosquitto MQTT Broker 自编译全功能版，附带中文 Web UI 控制面板。
