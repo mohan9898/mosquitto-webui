@@ -1,6 +1,7 @@
 #!/bin/bash
 # Amd64 binary build script (runs natively on ubuntu-latest)
 set -e
+WORKSPACE="$(pwd)"
 sudo apt-get update
 sudo apt-get install -y build-essential cmake libssl-dev \
   libc-ares-dev uuid-dev pkg-config libsystemd-dev \
@@ -32,10 +33,10 @@ make install
 
 STAGE=/tmp/mosquitto-bin/stage
 mkdir -p "${STAGE}/webui"
-cp -r webui/* "${STAGE}/webui/"
+cp -r "${WORKSPACE}/webui/"* "${STAGE}/webui/"
 
 # Compile Go backend
-cd /workspace/backend-go
+cd "${WORKSPACE}/backend-go"
 export GOFLAGS=-mod=mod
 export GOPATH=/tmp/gopath
 export GOCACHE=/tmp/gocache
@@ -99,4 +100,4 @@ echo '#!/bin/bash' > mosquitto-webui.bin
 echo 'SKIP_LINES=1' >> mosquitto-webui.bin
 cat /tmp/payload.tar.gz >> mosquitto-webui.bin
 chmod +x mosquitto-webui.bin
-cp mosquitto-webui.bin ./
+cp mosquitto-webui.bin "${WORKSPACE}/"
