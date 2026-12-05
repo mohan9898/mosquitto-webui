@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	paho "github.com/eclipse/paho.mqtt.golang"
@@ -21,20 +22,27 @@ import (
 )
 
 // ============ 配置 ============
+func getEnvDefault(key, fallback string) string {
+	if v := os.Getenv(key); v != "" {
+		return v
+	}
+	return fallback
+}
+
 const (
 	Host          = "0.0.0.0"
 	Port          = 8081
 	MosqConf      = "/etc/mosquitto/mosquitto.conf"
 	MosqBin       = "/usr/local/sbin/mosquitto"
 	DBPath        = "/var/lib/mosquitto-webui/webui.db"
-	JWTSecret     = "mosquitto-webui-secret-2026-change-me"
+	JWTSecret     = getEnvDefault("JWT_SECRET", "mosquitto-webui-secret-2026-change-me")
 	JWTExpireHrs  = 24
 	PasswdFile    = "/etc/mosquitto/passwd"
 	BridgeConfDir = "/etc/mosquitto/bridges"
 	SecDB         = "/var/lib/mosquitto/dynamic-security.json"
 	BackupDir     = "/var/backups/mosquitto-webui"
 	WebuiDir      = "/usr/local/share/mosquitto-webui"
-	AllowedOrigin = "*" // 生产环境改为具体域名，如 "https://your-domain.com"
+	AllowedOrigin = getEnvDefault("ALLOWED_ORIGIN", "*") // 生产环境设为具体域名
 )
 
 var db *sql.DB
@@ -52,7 +60,7 @@ func initDB() error {
 		return fmt.Errorf("无法打开数据库: %v", err)
 	}
 
-	db.SetMaxOpenConns(1) // SQLite 单写
+	db.SetMaxOpenConns(5) // SQLite WAL mode supports concurrent reads
 
 	if _, err := db.Exec(`
 		CREATE TABLE IF NOT EXISTS users (
@@ -302,15 +310,11 @@ func getMosquittoStatus() map[string]interface{} {
 }
 
 func getUptime() string {
-	out, err := runCmd("systemctl", "show", "mosquitto", "--property=ActiveEnterTimestamp")
-	if err != nil {
+	out, err := runCmd("systemctl", "show", "mosquitto", "--property=ActiveEnterTimestamp", "--value")
+	if err != nil || strings.TrimSpace(out) == "" || strings.TrimSpace(out) == "n/a" {
 		return "unknown"
 	}
-	parts := strings.SplitN(out, "=", 2)
-	if len(parts) == 2 {
-		return strings.TrimSpace(parts[1])
-	}
-	return "unknown"
+	return strings.TrimSpace(out)
 }
 
 func reloadMosquitto() map[string]interface{} {
@@ -329,6 +333,77 @@ func restartMosquitto() map[string]interface{} {
 	return map[string]interface{}{"success": true, "message": "已重启"}
 }
 
+func startMosquitto() map[string]interface{} {
+	_, err := runCmd("systemctl", "start", "mosquitto")
+	if err != nil {
+		return map[string]interface{}{"success": false, "message": fmt.Sprintf("启动失败: %v", err)}
+	}
+	return map[string]interface{}{"success": true, "message": "已启动"}
+}
+
+func stopMosquitto() map[string]interface{} {
+	_, err := runCmd("systemctl", "stop", "mosquitto")
+	if err != nil {
+		return map[string]interface{}{"success": false, "message": fmt.Sprintf("停止失败: %v", err)}
+	}
+	return map[string]interface{}{"success": true, "message": "已停止"}
+}
+
+func getLogs() map[string]interface{} {
+	logFile := "/var/log/mosquitto/mosquitto.log"
+	data, err := os.ReadFile(logFile)
+	if err != nil {
+		// fallback: try journalctl
+		out, err2 := runCmd("journalctl", "-u", "mosquitto", "--no-pager", "-n", "100")
+		if err2 != nil {
+			return map[string]interface{}{"success": false, "message": "无法读取日志: " + err2.Error()}
+		}
+		lines := strings.Split(strings.TrimSpace(out), "\n")
+		if len(lines) > 100 {
+			lines = lines[len(lines)-100:]
+		}
+		return map[string]interface{}{"success": true, "logs": lines}
+	}
+	lines := strings.Split(string(data), "\n")
+	if len(lines) > 100 {
+		lines = lines[len(lines)-100:]
+	}
+	return map[string]interface{}{"success": true, "logs": lines}
+}
+
+func getAlerts() map[string]interface{} {
+	rows, err := db.Query("SELECT key, value FROM settings WHERE key LIKE 'alert_%'")
+	if err != nil {
+		return map[string]interface{}{"success": false, "message": err.Error()}
+	}
+	defer rows.Close()
+	alerts := make(map[string]string)
+	for rows.Next() {
+		var k, v string
+		rows.Scan(&k, &v)
+		alerts[k] = v
+	}
+	return map[string]interface{}{"success": true, "alerts": alerts}
+}
+
+func saveAlerts(alerts map[string]string) map[string]interface{} {
+	tx, err := db.Begin()
+	if err != nil {
+		return map[string]interface{}{"success": false, "message": err.Error()}
+	}
+	for k, v := range alerts {
+		_, err = tx.Exec(
+			"INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?, ?, datetime('now'))",
+			k, v)
+		if err != nil {
+			tx.Rollback()
+			return map[string]interface{}{"success": false, "message": err.Error()}
+		}
+	}
+	tx.Commit()
+	return map[string]interface{}{"success": true, "message": "告警配置已保存"}
+}
+
 func getConfig() map[string]interface{} {
 	data, err := os.ReadFile(MosqConf)
 	if err != nil {
@@ -338,7 +413,7 @@ func getConfig() map[string]interface{} {
 }
 
 func saveConfig(newConfig string) map[string]interface{} {
-	err := os.WriteFile(MosqConf, []byte(newConfig), 0644)
+	err := os.WriteFile(MosqConf, []byte(newConfig), 0600)
 	if err != nil {
 		return map[string]interface{}{"success": false, "message": err.Error()}
 	}
@@ -420,7 +495,9 @@ func changePassword(username, password string) map[string]interface{} {
 
 // ============ 连接监控 ============
 func getConnections() map[string]interface{} {
-	out, err := runCmd("ss", "-tn", "state", "established")
+	// 按 MQTT 相关端口过滤
+	out, err := runCmd("ss", "-tn", "state", "established",
+		"( dport = :1883 or dport = :8883 or dport = :8080 )")
 	if err != nil {
 		return map[string]interface{}{"success": false, "message": err.Error()}
 	}
@@ -484,7 +561,7 @@ func addBridge(name, address, topic, localTopic, direction string) map[string]in
 	if direction == "both" {
 		content += "topic both\n"
 	}
-	if err := os.WriteFile(confPath, []byte(content), 0644); err != nil {
+	if err := os.WriteFile(confPath, []byte(content), 0640); err != nil {
 		return map[string]interface{}{"success": false, "message": err.Error()}
 	}
 	return map[string]interface{}{"success": true, "message": fmt.Sprintf("桥接 %s 已添加", name)}
@@ -525,7 +602,7 @@ func writeSecurityDB(db map[string]interface{}) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(SecDB, data, 0644)
+	return os.WriteFile(SecDB, data, 0600)
 }
 
 func getSecurityStatus() map[string]interface{} {
@@ -693,7 +770,11 @@ func restoreBackup() map[string]interface{} {
 	}
 	// 恢复最新的备份
 	latest := backupList[len(backupList)-1]
-	backupFile := filepath.Join(BackupDir, latest["id"].(string)+".tar.gz")
+	backupID, ok := latest["id"].(string)
+	if !ok {
+		return map[string]interface{}{"success": false, "message": "备份 ID 格式错误"}
+	}
+	backupFile := filepath.Join(BackupDir, backupID+".tar.gz")
 	cmd := exec.Command("tar", "xzf", backupFile, "-C", "/")
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return map[string]interface{}{"success": false, "message": fmt.Sprintf("恢复失败: %v: %s", err, string(out))}
@@ -705,19 +786,22 @@ func restoreBackup() map[string]interface{} {
 func writeJSON(w http.ResponseWriter, data interface{}, code int) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.Header().Set("Access-Control-Allow-Origin", AllowedOrigin)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("X-Frame-Options", "DENY")
 	w.WriteHeader(code)
 	json.NewEncoder(w).Encode(data)
 }
 
-func readBody(r *http.Request) map[string]interface{} {
+func readBody(w http.ResponseWriter, r *http.Request) map[string]interface{} {
 	// 限制 body 大小 1MB，防止恶意大请求撑爆内存
-	r.Body = http.MaxBytesReader(nil, r.Body, 1<<20)
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 	body, err := io.ReadAll(r.Body)
 	if err != nil || len(body) == 0 {
 		return make(map[string]interface{})
 	}
 	var data map[string]interface{}
 	if err := json.Unmarshal(body, &data); err != nil {
+		writeJSON(w, map[string]interface{}{"success": false, "message": "无效的 JSON"}, 400)
 		return make(map[string]interface{})
 	}
 	return data
@@ -810,14 +894,14 @@ func handleAuthCheck(w http.ResponseWriter, r *http.Request) {
 }
 
 func handleLogin(w http.ResponseWriter, r *http.Request) {
-	data := readBody(r)
+	data := readBody(w, r)
 	username, _ := data["username"].(string)
 	password, _ := data["password"].(string)
 	writeJSON(w, apiLogin(username, password), 200)
 }
 
 func handleRegister(w http.ResponseWriter, r *http.Request) {
-	data := readBody(r)
+	data := readBody(w, r)
 	username, _ := data["username"].(string)
 	password, _ := data["password"].(string)
 	writeJSON(w, apiRegister(username, password), 200)
@@ -829,7 +913,7 @@ func handleChangePassword(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, map[string]interface{}{"success": false, "message": "未登录"}, 401)
 		return
 	}
-	data := readBody(r)
+	data := readBody(w, r)
 	oldPw, _ := data["old_password"].(string)
 	newPw, _ := data["new_password"].(string)
 	username, _ := claims["username"].(string)
@@ -879,6 +963,10 @@ func handleGet(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, apiGetSettings(), 200)
 	case "/api/system":
 		handleSystemInfo(w, r)
+	case "/api/logs":
+		writeJSON(w, getLogs(), 200)
+	case "/api/alerts":
+		writeJSON(w, getAlerts(), 200)
 	default:
 		writeJSON(w, map[string]interface{}{"error": "Not found"}, 404)
 	}
@@ -887,7 +975,7 @@ func handleGet(w http.ResponseWriter, r *http.Request) {
 // POST 路由
 func handlePost(w http.ResponseWriter, r *http.Request) {
 	path := r.URL.Path
-	data := readBody(r)
+	data := readBody(w, r)
 
 	// 公开路由
 	switch path {
@@ -914,6 +1002,18 @@ func handlePost(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, restartMosquitto(), 200)
 	case "/api/reload":
 		writeJSON(w, reloadMosquitto(), 200)
+	case "/api/start":
+		writeJSON(w, startMosquitto(), 200)
+	case "/api/stop":
+		writeJSON(w, stopMosquitto(), 200)
+	case "/api/alerts":
+		alertsConfig := make(map[string]string)
+		if a, ok := data["alerts"].(map[string]interface{}); ok {
+			for k, v := range a {
+				alertsConfig[k] = fmt.Sprintf("%v", v)
+			}
+		}
+		writeJSON(w, saveAlerts(alertsConfig), 200)
 	case "/api/config":
 		cfg, _ := data["config"].(string)
 		writeJSON(w, saveConfig(cfg), 200)
@@ -1010,13 +1110,14 @@ func handleOptions(w http.ResponseWriter, r *http.Request) {
 
 // 静态文件服务
 func serveStatic(w http.ResponseWriter, r *http.Request) {
-	// 防止路径穿越：用 filepath.Clean + 前缀检查
+	// 防止路径穿越：用 filepath.Rel 检查最终路径是否在 WebuiDir 内
 	cleanPath := filepath.Clean(r.URL.Path)
-	if strings.HasPrefix(cleanPath, "..") {
+	filePath := filepath.Join(WebuiDir, cleanPath)
+	relPath, err := filepath.Rel(WebuiDir, filePath)
+	if err != nil || strings.HasPrefix(relPath, "..") || filepath.IsAbs(relPath) {
 		http.NotFound(w, r)
 		return
 	}
-	filePath := filepath.Join(WebuiDir, cleanPath)
 	if _, err := os.Stat(filePath); err != nil {
 		// SPA fallback: 返回 index.html
 		filePath = filepath.Join(WebuiDir, "index.html")
@@ -1027,6 +1128,17 @@ func serveStatic(w http.ResponseWriter, r *http.Request) {
 
 // ============ MQTT 订阅 (后台) ============
 var mqttClient paho.Client
+
+// 消息缓存（最近 200 条）
+var mqttMessages []mqttMessage
+var mqttMu sync.Mutex
+
+type mqttMessage struct {
+	Topic   string `json:"topic"`
+	Payload string `json:"payload"`
+	QoS     int    `json:"qos"`
+	Time    string `json:"time"`
+}
 
 func startMQTTSubscriber() {
 	opts := paho.NewClientOptions()
@@ -1052,7 +1164,27 @@ func startMQTTSubscriber() {
 }
 
 func mqttMessageHandler(client paho.Client, msg paho.Message) {
-	log.Printf("[MQTT] 收到消息: topic=%s qos=%d", msg.Topic(), msg.Qos())
+	mqttMu.Lock()
+	defer mqttMu.Unlock()
+	m := mqttMessage{
+		Topic:   msg.Topic(),
+		Payload: string(msg.Payload()),
+		QoS:     msg.Qos(),
+		Time:    time.Now().Format("2006-01-02 15:04:05"),
+	}
+	mqttMessages = append(mqttMessages, m)
+	if len(mqttMessages) > 200 {
+		mqttMessages = mqttMessages[len(mqttMessages)-200:]
+	}
+	log.Printf("[MQTT] 收到消息: topic=%s qos=%d len=%d", msg.Topic(), msg.Qos(), len(msg.Payload()))
+}
+
+func getMQTTMessages() []mqttMessage {
+	mqttMu.Lock()
+	defer mqttMu.Unlock()
+	result := make([]mqttMessage, len(mqttMessages))
+	copy(result, mqttMessages)
+	return result
 }
 
 // ============ 主函数 ============
