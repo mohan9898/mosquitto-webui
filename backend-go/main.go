@@ -1052,7 +1052,7 @@ func startMQTTSubscriber() {
 }
 
 func mqttMessageHandler(client paho.Client, msg paho.Message) {
-	log.Printf("[MQTT] 收到消息: topic=%s qos=%d", msg.Topic(), msg.QoS())
+	log.Printf("[MQTT] 收到消息: topic=%s qos=%d", msg.Topic(), msg.Qos())
 }
 
 // ============ 主函数 ============
