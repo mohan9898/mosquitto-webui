@@ -97,14 +97,14 @@ LAUNCHER
 chmod +x launcher.sh
 cp "${STAGE}/sbin/mosquitto" "${STAGE}/mosquitto"
 tar czf /tmp/payload.tar.gz mosquitto webui/ mosquitto-webui launcher.sh
-echo '#!/bin/bash' > mosquitto-webui.bin
-echo 'SKIP_LINES=1' >> mosquitto-webui.bin
-cat /tmp/payload.tar.gz >> mosquitto-webui.bin
-chmod +x mosquitto-webui.bin
-cp mosquitto-webui.bin "${WORKSPACE}/"
+echo '#!/bin/bash' > mosquitto-webui_arm64.bin
+echo 'SKIP_LINES=1' >> mosquitto-webui_arm64.bin
+cat /tmp/payload.tar.gz >> mosquitto-webui_arm64.bin
+chmod +x mosquitto-webui_arm64.bin
+cp mosquitto-webui_arm64.bin "${WORKSPACE}/"
 
 # Verify
 echo "=== Verification ==="
-ls -la "${WORKSPACE}/mosquitto-webui.bin"
-file "${WORKSPACE}/mosquitto-webui.bin"
+ls -la "${WORKSPACE}/mosquitto-webui_arm64.bin"
+file "${WORKSPACE}/mosquitto-webui_arm64.bin"
 echo "=== Build complete ==="
