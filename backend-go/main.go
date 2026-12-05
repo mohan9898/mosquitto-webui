@@ -77,7 +77,7 @@ var (
 
 	MosqBin       = "/usr/local/sbin/mosquitto"
 
-	DBPath        = "/var/lib/mosquitto-webui/webui.db"
+	DBPath        = ""  // set in main() to exe dir
 
 	JWTSecret     = getEnvDefault("JWT_SECRET", "mosquitto-webui-secret-2026-change-me")
 
@@ -2445,6 +2445,12 @@ log_dest stdout
 		filepath.Join(runDir, "log")+"/mosquitto.log")
 	os.WriteFile(confFile, []byte(conf), 0644)
 
+	// 设置动态库路径（打包的 libs/ 目录）
+	libDir := filepath.Join(baseDir, "libs")
+	if _, err := os.Stat(libDir); err == nil {
+		os.Setenv("LD_LIBRARY_PATH", libDir+":"+os.Getenv("LD_LIBRARY_PATH"))
+	}
+
 	// 启动 mosquitto
 	mosquittoCmd = exec.Command(mosqBin, "-c", confFile)
 	mosquittoCmd.Stdout = os.Stdout
@@ -2510,6 +2516,11 @@ func main() {
 
 	// 启动 Mosquitto Broker
 	bootstrapMosquitto()
+
+	// 设置数据库路径为可执行文件同目录
+	if exe, err := os.Executable(); err == nil {
+		DBPath = filepath.Join(filepath.Dir(exe), "webui.db")
+	}
 
 	// 初始化数据库
 
