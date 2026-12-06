@@ -4,17 +4,17 @@
    ============================================================ */
 
 :root {
-    /* 底色 — 近黑墨绿（带极轻绿相，非纯黑） */
-    --bg-primary: #060b09;
-    --bg-secondary: #030806;
-    --bg-tertiary: #0a1410;
-    --bg-card: #060b09;
-    --bg-input: #030806;
+    /* 底色 — 深墨绿（提亮，保留绿相衬托荧光绿，但不再近黑） */
+    --bg-primary: #101e17;
+    --bg-secondary: #0c1812;
+    --bg-tertiary: #1d3327;
+    --bg-card: #162920;
+    --bg-input: #102019;
 
     /* 文字 */
-    --text-primary: #cfe6da;
-    --text-secondary: #6f9483;
-    --text-muted: #567d68;
+    --text-primary: #eaf6ef;
+    --text-secondary: #b6d6c3;
+    --text-muted: #97bca7;
 
     /* 霓虹强调色 — 赛博荧光绿 */
     --accent: #00ff9c;
@@ -35,8 +35,8 @@
     --danger: #ff4d6d;
 
     /* 边框 */
-    --border: rgba(0, 255, 156, 0.2);
-    --border-dim: rgba(0, 255, 156, 0.08);
+    --border: rgba(0, 255, 156, 0.28);
+    --border-dim: rgba(0, 255, 156, 0.14);
 
     /* 尺寸与形状 */
     --sidebar-width: 260px;
@@ -81,8 +81,8 @@
 body {
     font-family: var(--font-mono);
     background:
-        radial-gradient(60rem 40rem at 8% -12%, rgba(0, 255, 156, 0.055), transparent 60%),
-        radial-gradient(52rem 42rem at 102% 2%, rgba(182, 255, 60, 0.03), transparent 55%),
+        radial-gradient(60rem 40rem at 8% -12%, rgba(0, 255, 156, 0.09), transparent 60%),
+        radial-gradient(52rem 42rem at 102% 2%, rgba(182, 255, 60, 0.06), transparent 55%),
         var(--bg-primary);
     background-attachment: fixed;
     color: var(--text-primary);
@@ -99,8 +99,8 @@ body::after {
     position: fixed;
     top: 0; left: 0; right: 0; bottom: 0;
     background-image:
-        linear-gradient(rgba(0, 255, 156, 0.03) 1px, transparent 1px),
-        linear-gradient(90deg, rgba(0, 255, 156, 0.03) 1px, transparent 1px);
+        linear-gradient(rgba(0, 255, 156, 0.05) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0, 255, 156, 0.05) 1px, transparent 1px);
     background-size: 50px 50px;
     pointer-events: none;
     z-index: 0;
@@ -934,7 +934,7 @@ h3 {
 .log-viewer {
     max-height: 500px;
     overflow-y: auto;
-    background: #030806;
+    background: var(--bg-input);
     border: 1px solid var(--accent-border);
     border-radius: 0;
     padding: 12px;
@@ -990,15 +990,15 @@ h3 {
     min-height: 100vh;
     background: var(--bg-primary);
     background-image:
-        radial-gradient(ellipse at 30% 20%, rgba(0, 255, 156, 0.06) 0%, transparent 50%),
-        radial-gradient(ellipse at 70% 80%, rgba(182, 255, 60, 0.04) 0%, transparent 50%),
-        linear-gradient(rgba(0, 255, 156, 0.04) 1px, transparent 1px),
-        linear-gradient(90deg, rgba(0, 255, 156, 0.04) 1px, transparent 1px);
+        radial-gradient(ellipse at 30% 20%, rgba(0, 255, 156, 0.1) 0%, transparent 50%),
+        radial-gradient(ellipse at 70% 80%, rgba(182, 255, 60, 0.07) 0%, transparent 50%),
+        linear-gradient(rgba(0, 255, 156, 0.06) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0, 255, 156, 0.06) 1px, transparent 1px);
     background-size: 100% 100%, 100% 100%, 50px 50px, 50px 50px;
 }
 
 .login-card {
-    background: rgba(10, 14, 26, 0.9);
+    background: rgba(16, 30, 23, 0.94);
     border: 1px solid var(--accent-border);
     border-radius: 0;
     padding: 40px;
@@ -1081,7 +1081,7 @@ h3 {
 .modal-overlay {
     position: fixed;
     top: 0; left: 0; right: 0; bottom: 0;
-    background: rgba(4, 8, 16, 0.7);
+    background: rgba(6, 16, 11, 0.72);
     display: flex;
     justify-content: center;
     align-items: center;
@@ -1091,7 +1091,7 @@ h3 {
 }
 
 .modal-card {
-    background: rgba(10, 14, 26, 0.95);
+    background: rgba(18, 34, 26, 0.97);
     border: 1px solid var(--accent-border);
     border-radius: 0;
     padding: 24px;
@@ -1203,7 +1203,7 @@ h3 {
     position: fixed;
     top: 20px; right: 20px;
     padding: 12px 20px;
-    background: rgba(10, 14, 26, 0.95);
+    background: rgba(18, 34, 26, 0.97);
     border: 1px solid var(--accent-border);
     border-radius: 0;
     font-family: var(--font-mono);
@@ -1230,6 +1230,17 @@ h3 {
     }
     .logo-text, .nav-item span:not(.nav-icon), .sidebar-footer {
         display: none;
+    }
+    /* 导航文字是裸文本节点，无法用 span 选择器隐藏：缩字为 0 保留图标 */
+    .nav-item {
+        font-size: 0;
+        justify-content: center;
+        padding: 12px 0;
+        gap: 0;
+        border-left-width: 0;
+    }
+    .nav-icon {
+        font-size: 20px;
     }
     .main {
         margin-left: 60px;
@@ -1259,7 +1270,7 @@ h3 {
     position: absolute;
     cursor: pointer;
     top: 0; left: 0; right: 0; bottom: 0;
-    background-color: #1c2e26;
+    background-color: #2b4438;
     border: 1px solid var(--border-dim);
     transition: .3s;
     border-radius: 24px;
@@ -1269,7 +1280,7 @@ h3 {
     content: "";
     height: 18px; width: 18px;
     left: 3px; bottom: 2px;
-    background-color: #6f9483;
+    background-color: #b6d6c3;
     transition: .3s;
     border-radius: 50%;
 }
@@ -1393,7 +1404,7 @@ html { scroll-behavior: smooth; }
 /* ---- 6. 响应式增强：超窄屏与横屏 ---- */
 @media (max-width: 480px) {
     .main { padding: 12px; }
-    .stat-value { font-size: 28px; }
+    .stat-value:not(.stat-value--text) { font-size: 28px; }
     h1 { font-size: 22px; }
     .login-card { padding: 28px 20px; }
     .dashboard-grid,

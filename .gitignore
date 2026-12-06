@@ -1,2 +1,5 @@
 # 本地构建产物（正式产物发布在 GitHub Releases）
 dist/
+
+# 本地视觉验证截图
+screenshots/
