@@ -923,7 +923,10 @@ func saveConfig(newConfig string) map[string]interface{} {
 	if mosqRunDir == "" {
 		confFile = MosqConf
 	}
-	err := os.WriteFile(confFile, []byte(newConfig), 0600)
+	// 覆盖前保存快照，供配置历史页回滚
+	snapshotConfig(confFile)
+	// mosquitto 2.x drop 到 nobody 后需读 conf，0644 保证可读（原 0600 会导致重载失败）
+	err := os.WriteFile(confFile, []byte(newConfig), 0644)
 	if err != nil {
 		return map[string]interface{}{"success": false, "message": err.Error()}
 	}
@@ -1830,7 +1833,11 @@ func handleLogin(w http.ResponseWriter, r *http.Request, data map[string]interfa
 
 	log.Printf("[LOGIN] attempt: user=%q", username)
 
-	writeJSON(w, apiLogin(username, password), 200)
+	result := apiLogin(username, password)
+	if ok, _ := result["success"].(bool); ok {
+		logOperation(username, "登录", "WebUI 登录成功")
+	}
+	writeJSON(w, result, 200)
 
 }
 
@@ -1960,6 +1967,9 @@ func handleGet(w http.ResponseWriter, r *http.Request) {
 
 	default:
 
+		if handleExtraGet(w, r, path) {
+			return
+		}
 		writeJSON(w, map[string]interface{}{"error": "Not found"}, 404)
 
 	}
@@ -2000,7 +2010,7 @@ func handlePost(w http.ResponseWriter, r *http.Request) {
 
 	// 需要认证
 
-	_, ok := requireAuth(r)
+	claims, ok := requireAuth(r)
 
 	if !ok {
 
@@ -2009,6 +2019,10 @@ func handlePost(w http.ResponseWriter, r *http.Request) {
 		return
 
 	}
+
+	// 统一记录写操作到 operation_logs（跳过密码类字段由 summarizePost 处理）
+	opUser, _ := claims["username"].(string)
+	logOperation(opUser, path, summarizePost(data))
 
 	switch path {
 
@@ -2146,6 +2160,9 @@ func handlePost(w http.ResponseWriter, r *http.Request) {
 
 	default:
 
+		if handleExtraPost(w, r, path, data) {
+			return
+		}
 		writeJSON(w, map[string]interface{}{"error": "Not found"}, 404)
 
 	}
@@ -2292,11 +2309,16 @@ func startMQTTSubscriber() {
 
 	opts.SetConnectRetry(true)
 
+	// 默认重试间隔 30s：首次连接时 broker 常尚未 listen，会拖到半分钟后才订阅。
+	// 缩短到 1s，让主题树/消息缓存尽快可用。
+	opts.SetConnectRetryInterval(1 * time.Second)
+
 	opts.OnConnect = func(c paho.Client) {
 
 		log.Println("[MQTT] 已连接到 Mosquitto Broker")
 
-		if token := c.Subscribe("mosquitto/webui/#", 0, mqttMessageHandler); token.Wait() && token.Error() != nil {
+		// 订阅全部主题，供主题树浏览聚合真实活跃主题；保留消息列表由查询时临时订阅重放采集
+		if token := c.Subscribe("#", 0, mqttMessageHandler); token.Wait() && token.Error() != nil {
 
 			log.Printf("[MQTT] 订阅失败: %v", token.Error())
 
@@ -2429,11 +2451,13 @@ func bootstrapMosquitto() {
 	if BridgeConfDir != "" {
 		includeLine = "include_dir " + BridgeConfDir + "\n"
 	}
+	// ACL 文件仅在用户保存了有效内容时启用，空文件不写入以免拒绝匿名客户端
+	aclLine := aclConfigLine()
 
 	conf := fmt.Sprintf(`pid_file %s
 persistence true
 persistence_location %s
-%s%slistener 1883
+%s%s%slistener 1883
 allow_anonymous %s
 listener 8883
 protocol mqtt
@@ -2447,7 +2471,7 @@ log_dest file %s
 log_dest stdout
 `, filepath.Join(runDir, "data", "mosquitto.pid"),
 		filepath.Join(runDir, "data")+"/",
-		pwLine, includeLine, anonValue,
+		pwLine, includeLine, aclLine, anonValue,
 		certFile, keyFile,
 		anonValue,
 		filepath.Join(runDir, "log")+"/mosquitto.log")
@@ -2592,6 +2616,13 @@ func setupRuntimePaths() {
 	// 备份目录相对化到 data/backups
 	BackupDir = filepath.Join(dataDir, "backups")
 	os.MkdirAll(BackupDir, 0755)
+
+	// 补齐页面所需路径：ACL 文件、配置历史快照、可选插件目录
+	ACLFile = filepath.Join(dataDir, "acl.conf")
+	ConfigHistoryDir = filepath.Join(dataDir, "config-history")
+	os.MkdirAll(ConfigHistoryDir, 0755)
+	PluginDir = filepath.Join(dataDir, "plugins")
+	os.MkdirAll(PluginDir, 0755)
 }
 
 func main() {

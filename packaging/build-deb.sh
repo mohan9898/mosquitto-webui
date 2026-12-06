@@ -26,23 +26,39 @@ mkdir -p "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/opt/mosquitto/webui"
 mkdir -p "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/etc/systemd/system"
 
 # 1. 复制 mosquitto 二进制（与后端同目录，后端按 exe 同目录解析）
+# 顶层脚本经 compile-mosquitto.sh 装到 /usr/local；二进制构建脚本 cmake 装到 stage/sbin。
+# 两个来源都探测，避免单独运行本脚本时因缺 /usr/local 安装而中断。
 echo "[1/7] 复制 mosquitto 二进制..."
-cp /usr/local/sbin/mosquitto \
-   "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/opt/mosquitto/mosquitto"
+MOSQ_SRC=""
+for candidate in /usr/local/sbin/mosquitto /tmp/mosquitto-bin/stage/sbin/mosquitto /tmp/mosquitto-bin/stage/mosquitto; do
+  if [ -f "$candidate" ]; then MOSQ_SRC="$candidate"; break; fi
+done
+if [ -z "$MOSQ_SRC" ]; then
+  echo "错误: 未找到 mosquitto 二进制（/usr/local/sbin 或 stage）" >&2
+  exit 1
+fi
+cp "$MOSQ_SRC" "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/opt/mosquitto/mosquitto"
 chmod 755 "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/opt/mosquitto/mosquitto"
 
 # 2. 复制 Go 后端二进制 + mosquitto_passwd（同目录，用户管理依赖同目录解析）
 echo "[2/7] 复制 Go 后端二进制..."
-cp /tmp/mosquitto-bin/stage/mosquitto-webui \
-   "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/opt/mosquitto/mosquitto-webui"
+WEBUI_BIN=""
+for candidate in /tmp/mosquitto-bin/stage/mosquitto-webui /usr/local/bin/mosquitto-webui; do
+  if [ -f "$candidate" ]; then WEBUI_BIN="$candidate"; break; fi
+done
+if [ -z "$WEBUI_BIN" ]; then
+  echo "错误: 未找到 Go 后端二进制（stage 或 /usr/local/bin）" >&2
+  exit 1
+fi
+cp "$WEBUI_BIN" "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/opt/mosquitto/mosquitto-webui"
 chmod 755 "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/opt/mosquitto/mosquitto-webui"
 
 echo "[2b/7] 复制 mosquitto_passwd 工具..."
 if [ -f /usr/local/bin/mosquitto_passwd ]; then
   cp /usr/local/bin/mosquitto_passwd \
      "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/opt/mosquitto/mosquitto_passwd"
-elif [ -f /tmp/mosquitto-bin/stage/mosquitto_passwd ]; then
-  cp /tmp/mosquitto-bin/stage/mosquitto_passwd \
+elif [ -f /tmp/mosquitto-bin/stage/bin/mosquitto_passwd ]; then
+  cp /tmp/mosquitto-bin/stage/bin/mosquitto_passwd \
      "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/opt/mosquitto/mosquitto_passwd"
 else
   echo "警告: 未找到 mosquitto_passwd，用户管理功能将不可用" >&2

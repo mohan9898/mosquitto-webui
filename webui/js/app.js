@@ -548,7 +548,7 @@ function navigate(page) {
 
     if (page === 'stats') loadStats();
 
-    if (page === 'logs') loadLogs();
+    if (page === 'logs') logs.refresh();
 
     if (page === 'users') users.refresh();
 

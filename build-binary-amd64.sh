@@ -48,6 +48,9 @@ cd "${STAGE}"
 
 cp "${STAGE}/sbin/mosquitto" "${STAGE}/mosquitto"
 
+# 用户管理/密码写入依赖 mosquitto_passwd，cmake 安装在 stage/bin，复制到与后端同目录
+cp "${STAGE}/bin/mosquitto_passwd" "${STAGE}/mosquitto_passwd"
+
 # Bundle shared libraries that mosquitto depends on
 mkdir -p "${STAGE}/libs"
 ldd "${STAGE}/mosquitto" | grep "=> /" | awk '{print $3}' | while read lib; do
@@ -55,7 +58,7 @@ ldd "${STAGE}/mosquitto" | grep "=> /" | awk '{print $3}' | while read lib; do
 done
 
 # Package as .tar.gz (no launcher.sh - Go backend handles startup)
-tar czf "${WORKSPACE}/mosquitto-webui_amd64.tar.gz" -C "${STAGE}" mosquitto webui/ mosquitto-webui libs/
+tar czf "${WORKSPACE}/mosquitto-webui_amd64.tar.gz" -C "${STAGE}" mosquitto mosquitto_passwd webui/ mosquitto-webui libs/
 
 # Verify
 echo "=== Verification ==="
