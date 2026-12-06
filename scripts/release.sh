@@ -47,9 +47,16 @@ else
   TOKEN=$(grep -ao 'ghp_[A-Za-z0-9]\{20,\}' "$JSONL" 2>/dev/null | tail -1 || true)
 fi
 [ -n "$TOKEN" ] || { echo "✗ 未找到 token：设置 GITHUB_TOKEN 环境变量" >&2; exit 1; }
-code=$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $TOKEN" "$APIG/user")
-[ "$code" = "200" ] || { echo "✗ token 校验失败 (HTTP $code)" >&2; exit 1; }
-echo "✓ token 有效"
+code=""
+for i in 0 1 2 3; do
+  code=$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $TOKEN" "$APIG/user" 2>/dev/null || echo 000)
+  { [ "$code" = "200" ] || [ "$code" = "401" ]; } && break
+  sleep $(( 2**i > 15 ? 15 : 2**i ))
+done
+case "$code" in
+  200) echo "✓ token 有效" ;;
+  *)   echo "✗ token 校验失败 (HTTP $code)" >&2; exit 1 ;;
+esac
 
 cd "$(dirname "$0")/.."
 
@@ -183,16 +190,30 @@ if [ "$WAIT" = 1 ]; then
   echo "→ 等待 CI 构建（最长 25 分钟）..."
   status="pending"; concl=""
   for i in $(seq 1 50); do
-    run=$(api GET "/actions/runs?per_page=3" "" ".total_count")
-    status=$(printf '%s' "$run" | jq -r '.workflow_runs[] | select(.head_branch=="main") | .status' | head -1)
-    concl=$(printf '%s' "$run" | jq -r '.workflow_runs[] | select(.head_branch=="main") | .conclusion' | head -1)
+    run=$(api GET "/actions/runs?per_page=10" "" ".total_count")
+    # 优先等 tag 触发的构建；tag run 尚未出现时退而看 main 分支 run
+    status=$(printf '%s' "$run" | jq -r --arg t "v$REL_VER" '[.workflow_runs[] | select(.head_branch==$t)][0].status // empty')
+    concl=$(printf '%s' "$run" | jq -r --arg t "v$REL_VER" '[.workflow_runs[] | select(.head_branch==$t)][0].conclusion // empty')
+    if [ -z "$status" ]; then
+      status=$(printf '%s' "$run" | jq -r '[.workflow_runs[] | select(.head_branch=="main")][0].status // empty')
+      concl=$(printf '%s' "$run" | jq -r '[.workflow_runs[] | select(.head_branch=="main")][0].conclusion // empty')
+    fi
     [ "$status" = "completed" ] && break
     sleep 30
   done
   echo "CI 状态: $status / $concl"
   if [ "$concl" = "success" ]; then
-    echo "→ Release 资产:"
-    api GET "/releases/tags/v$REL_VER" "" ".assets[0].name" | jq -r '.assets[] | "  \(.name)  \(.size)B  \(.browser_download_url)"'
+    # conclusion success 与资产上传间存在时序差，轮询等资产出现
+    rel=""
+    for i in $(seq 1 10); do
+      rel=$(api GET "/releases/tags/v$REL_VER" "" ".id")
+      n=$(printf '%s' "$rel" | jq '.assets | length' 2>/dev/null || echo 0)
+      [ "${n:-0}" -ge 1 ] && break
+      echo "  · 等待资产上传..."
+      sleep 30
+    done
+    echo "→ Release 资产 (${n:-0} 个):"
+    printf '%s' "$rel" | jq -r '.assets[] | "  \(.name)  \(.size)B  \(.browser_download_url)"'
   else
     echo "⚠ CI 未成功，请到 Actions 页面查看日志"
   fi
