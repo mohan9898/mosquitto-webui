@@ -1289,23 +1289,25 @@ func addBridge(name, address, topic, localTopic, direction string) map[string]in
 
 	content := fmt.Sprintf("connection %s\naddress %s\n", name, address)
 
+	// mosquitto 的 topic 指令第二参数是方向(in/out/out2/both)，不是本地主题。
+	// 原实现把 local_topic 当方向传入会导致 "Invalid bridge topic direction" 使 broker 加载失败。
 	if topic != "" {
-
-		content += fmt.Sprintf("topic %s %s\n", topic, localTopic)
-
+		dir := direction
+		if dir != "both" && dir != "in" && dir != "out" && dir != "out2" {
+			dir = "out"
+		}
+		content += fmt.Sprintf("topic %s %s\n", topic, dir)
 	}
+	// localTopic 为前端保留字段，mosquitto 原生 topic 指令不支持本地主题重命名，忽略之。
+	_ = localTopic
 
-	if direction == "both" {
-
-		content += "topic both\n"
-
-	}
-
-	if err := os.WriteFile(confPath, []byte(content), 0640); err != nil {
+	// mosquitto drop 到 nobody 后需读取 include_dir 下的桥接配置，权限须 0644
+	if err := os.WriteFile(confPath, []byte(content), 0644); err != nil {
 
 		return map[string]interface{}{"success": false, "message": err.Error()}
 
 	}
+	reloadMosquitto() // 新增桥接后热重载，使 include_dir 配置生效
 
 	return map[string]interface{}{"success": true, "message": fmt.Sprintf("桥接 %s 已添加", name)}
 
@@ -1322,6 +1324,7 @@ func deleteBridge(name string) map[string]interface{} {
 		os.Remove(confPath)
 
 	}
+	reloadMosquitto() // 删除桥接后热重载
 
 	return map[string]interface{}{"success": true, "message": fmt.Sprintf("桥接 %s 已删除", name)}
 
@@ -1663,15 +1666,27 @@ func exportBackup(typ string) map[string]interface{} {
 
 	if typ == "config" || typ == "all" {
 
-		files = append(files, MosqConf)
-
+		// 优先备份实际生效的 mosquitto.conf（自包含模式在 run/ 下），再来回退到系统路径
+		activeConf := MosqConf
+		if mosqRunDir != "" {
+			if candidate := filepath.Join(mosqRunDir, "mosquitto.conf"); fileExists(candidate) {
+				activeConf = candidate
+			}
+		}
+		if activeConf != "" && fileExists(activeConf) {
+			files = append(files, activeConf)
+		}
 		files = append(files, PasswdFile)
 
 	}
 
 	if typ == "data" || typ == "all" {
 
-		files = append(files, "/var/lib/mosquitto")
+		// 数据目录相对化到 exe 同目录 data（原硬编码 /var/lib/mosquitto 在非 root 自包含部署下不存在）
+		dataDir := filepath.Dir(DBPath)
+		if dataDir != "" && dataDir != "." {
+			files = append(files, dataDir)
+		}
 
 	}
 
@@ -2615,10 +2630,21 @@ func bootstrapMosquitto() {
 		anonValue = "false"
 		pwLine = "password_file " + PasswdFile + "\n"
 	}
+	// 桥接配置目录：确保存在后由 mosquitto 通过 include_dir 加载，使 /api/bridges 添加的桥接真正生效。
+	// mosquitto 2.x drop 到 nobody，目录需对 nobody 可读（0755）。
+	if BridgeConfDir != "" {
+		os.MkdirAll(BridgeConfDir, 0755)
+		os.Chmod(BridgeConfDir, 0755)
+	}
+	includeLine := ""
+	if BridgeConfDir != "" {
+		includeLine = "include_dir " + BridgeConfDir + "\n"
+	}
+
 	conf := fmt.Sprintf(`pid_file %s
 persistence true
 persistence_location %s
-%slistener 1883
+%s%slistener 1883
 allow_anonymous %s
 listener 8883
 protocol mqtt
@@ -2632,7 +2658,7 @@ log_dest file %s
 log_dest stdout
 `, filepath.Join(runDir, "data", "mosquitto.pid"),
 		filepath.Join(runDir, "data")+"/",
-		pwLine, anonValue,
+		pwLine, includeLine, anonValue,
 		certFile, keyFile,
 		anonValue,
 		filepath.Join(runDir, "log")+"/mosquitto.log")
@@ -2716,44 +2742,69 @@ func generateSelfSignedCert(certFile, keyFile string) error {
 	return nil
 }
 
+// fileExists 判断路径是否为存在的文件（目录返回 false）
+func fileExists(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && !info.IsDir()
+}
+
+// setupRuntimePaths 将所有运行时路径相对化到可执行文件同目录，
+// 供自包含（tar.gz）与系统（deb）两种部署共用，避免硬编码 /etc、/var 在非 root 部署下失败。
+// 必须在 bootstrapMosquitto() 之前调用：bootstrap 写 mosquitto.conf 时需要 BridgeConfDir。
+func setupRuntimePaths() {
+	exe, err := os.Executable()
+	if err != nil {
+		return
+	}
+	exeDir := filepath.Dir(exe)
+	dataDir := filepath.Join(exeDir, "data")
+	os.MkdirAll(dataDir, 0755)
+
+	DBPath = filepath.Join(dataDir, "webui.db")
+
+	// WebUI 静态文件布局因安装方式不同：
+	//   - tar.gz 自包含：exeDir/webui（与二进制同目录）
+	//   - .deb 安装：/usr/local/share/mosquitto-webui（与二进制 /usr/local/bin 分离）
+	WebuiDir = filepath.Join(exeDir, "webui")
+	for _, candidate := range []string{
+		filepath.Join(exeDir, "webui"),
+		"/usr/local/share/mosquitto-webui",
+	} {
+		if _, statErr := os.Stat(filepath.Join(candidate, "index.html")); statErr == nil {
+			WebuiDir = candidate
+			break
+		}
+	}
+
+	// 用户管理：密码文件相对化到 data/passwd（mosquitto 2.x drop 到 nobody 需 0644 可读）
+	PasswdFile = filepath.Join(dataDir, "passwd")
+	if _, err := os.Stat(PasswdFile); os.IsNotExist(err) {
+		os.WriteFile(PasswdFile, []byte(""), 0644)
+	}
+	os.Chmod(PasswdFile, 0644)
+
+	// 桥接配置相对化到 data/bridges（mosquitto.conf 用 include_dir 指向它）
+	BridgeConfDir = filepath.Join(dataDir, "bridges")
+	os.MkdirAll(BridgeConfDir, 0755)
+
+	// 动态安全数据库相对化到 data/dynamic-security.json
+	SecDB = filepath.Join(dataDir, "dynamic-security.json")
+
+	// 备份目录相对化到 data/backups
+	BackupDir = filepath.Join(dataDir, "backups")
+	os.MkdirAll(BackupDir, 0755)
+}
+
 func main() {
 
 	// 退出信号处理器只注册一次（start/restart 会重复调用 bootstrap）
 	setupSignalHandler()
 
+	// 先设置所有运行时路径（须在 bootstrap 之前，bootstrap 写 conf 时依赖 BridgeConfDir）
+	setupRuntimePaths()
+
 	// 启动 Mosquitto Broker
 	bootstrapMosquitto()
-
-	// 设置路径为可执行文件同目录
-	if exe, err := os.Executable(); err == nil {
-		exeDir := filepath.Dir(exe)
-		dataDir := filepath.Join(exeDir, "data")
-		os.MkdirAll(dataDir, 0755)
-		DBPath = filepath.Join(dataDir, "webui.db")
-		// WebUI 静态文件布局因安装方式不同：
-		//   - tar.gz 自包含：exeDir/webui（与二进制同目录）
-		//   - .deb 安装：/usr/local/share/mosquitto-webui（与二进制 /usr/local/bin 分离）
-		// 逐个探测含 index.html 的目录，命中第一个即采用，保证两种格式都能打开界面。
-		WebuiDir = filepath.Join(exeDir, "webui")
-		for _, candidate := range []string{
-			filepath.Join(exeDir, "webui"),
-			"/usr/local/share/mosquitto-webui",
-		} {
-			if _, statErr := os.Stat(filepath.Join(candidate, "index.html")); statErr == nil {
-				WebuiDir = candidate
-				break
-			}
-		}
-		// 用户管理走 mosquitto_passwd；其密码文件相对化到 exe 同目录 data 下，
-		// 避免硬编码 /etc/mosquitto/passwd 在自包含部署中不存在。
-		PasswdFile = filepath.Join(dataDir, "passwd")
-		// mosquitto_passwd 不会自动创建密码文件，首次运行先建空文件。
-		// mosquitto 2.x 启动后 drop 到 nobody，需保证密码文件对该用户可读（0644）。
-		if _, err := os.Stat(PasswdFile); os.IsNotExist(err) {
-			os.WriteFile(PasswdFile, []byte(""), 0644)
-		}
-		os.Chmod(PasswdFile, 0644)
-	}
 
 	// 初始化数据库
 
