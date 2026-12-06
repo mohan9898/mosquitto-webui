@@ -7,7 +7,7 @@
 set -e
 
 VERSION="2.1.4"
-WEBUI_VERSION="1.2.2"
+WEBUI_VERSION="1.2.3"
 BUILD_DIR="/tmp/mosquitto-deb"
 PKG_NAME="mosquitto-webui"
 PKG_VERSION="${VERSION}-${WEBUI_VERSION}"
