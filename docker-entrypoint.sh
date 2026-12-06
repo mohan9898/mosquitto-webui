@@ -1,15 +1,6 @@
 #!/bin/bash
 set -e
 
-# 启动 Mosquitto
-echo "启动 Mosquitto MQTT Broker..."
-mosquitto -c /opt/mosquitto/etc/mosquitto.conf &
-MOSQUITTO_PID=$!
-
-# 启动 Web UI 后端
-echo "启动 Web UI 服务..."
-python3 /opt/mosquitto/share/mosquitto-webui/server.py &
-WEBUI_PID=$!
-
-# 等待进程
-wait -n $MOSQUITTO_PID $WEBUI_PID
+# 纯 Go 后端：自动拉起并管理 mosquitto（conf/webui/data 均在 /opt/mosquitto 自包含布局下）
+echo "启动 Mosquitto Web UI（Go 后端，自动管理 broker）..."
+exec /opt/mosquitto/mosquitto-webui

@@ -93,7 +93,6 @@ jget() { jq -r "$1" 2>/dev/null || true; }
 
 # ---------- 1. 修改版本号 ----------
 sed -i "s/^WEBUI_VERSION=.*/WEBUI_VERSION=\"$WEBUI_VER\"/" packaging/build-deb.sh
-sed -i "s/^WEBUI_VERSION=.*/WEBUI_VERSION=\"$WEBUI_VER\"/" packaging/build-binary.sh
 echo "✓ 版本号已改为 $WEBUI_VER (packaging/*.sh)"
 
 # ---------- 2. 收集变更（以远端 main 为基准，本地落后也不怕） ----------
@@ -103,32 +102,46 @@ base_tree=$(api GET "/git/commits/$base_commit" "" ".tree.sha" | jget '.tree.sha
 [ -n "$base_commit" ] && [ -n "$base_tree" ] || { echo "✗ 获取远端状态失败" >&2; exit 1; }
 api GET "/git/trees/$base_tree?recursive=1" "" ".tree[0].sha" > /tmp/.rel_tree.json
 
-# 候选文件：已修改/新增，排除构建产物与根目录包
-mapfile -t CAND < <(git status --porcelain -uall \
-  | awk '{print $2}' \
+# 候选文件：已修改/新增/删除，排除构建产物与根目录包
+mapfile -t CAND_RAW < <(git status --porcelain -uall \
   | grep -vE '^(dist|build)/' | grep -vE '\.(deb|tar\.gz|zst|bin)$' || true)
 
-CHANGED=() SKIP=0
-for f in "${CAND[@]:-}"; do
+CHANGED=() DELETED=() SKIP=0
+for line in "${CAND_RAW[@]:-}"; do
+  st=${line:0:2}
+  f=$(printf '%s' "$line" | awk '{print $NF}')
   [ -n "$f" ] || continue
-  local_sha=$(git hash-object "$f")
-  remote_sha=$(jq -r --arg p "$f" '.tree[] | select(.path==$p) | .sha' /tmp/.rel_tree.json)
-  if [ "$local_sha" = "$remote_sha" ]; then
-    SKIP=$((SKIP+1))    # 远端已是同样内容（本地落后的文件自动忽略）
-  else
-    CHANGED+=("$f")
-  fi
+  case "$st" in
+    "D "*|" D"*|DD)
+      # 删除：远端 tree 里存在即需删
+      if jq -e --arg p "$f" '.tree[] | select(.path==$p)' /tmp/.rel_tree.json >/dev/null 2>&1; then
+        DELETED+=("$f")
+      else
+        SKIP=$((SKIP+1))
+      fi
+      ;;
+    *)
+      local_sha=$(git hash-object "$f")
+      remote_sha=$(jq -r --arg p "$f" '.tree[] | select(.path==$p) | .sha' /tmp/.rel_tree.json)
+      if [ "$local_sha" = "$remote_sha" ]; then
+        SKIP=$((SKIP+1))    # 远端已是同样内容（本地落后的文件自动忽略）
+      else
+        CHANGED+=("$f")
+      fi
+      ;;
+  esac
 done
 rm -f /tmp/.rel_tree.json
 
 echo
 echo "═══ 发布摘要 (webui $WEBUI_VER / v$REL_VER) ═══"
-if [ ${#CHANGED[@]} -eq 0 ]; then
+if [ ${#CHANGED[@]} -eq 0 ] && [ ${#DELETED[@]} -eq 0 ]; then
   echo "· 无需推送的变更（$SKIP 个文件与远端一致）"
 else
-  echo "待提交 ${#CHANGED[@]} 个文件:"
-  printf '  M %s\n' "${CHANGED[@]}"
-  git diff --stat -- "${CHANGED[@]}" 2>/dev/null | head -20 || true
+  echo "待提交 $(( ${#CHANGED[@]} + ${#DELETED[@]} )) 个文件:"
+  printf '  M %s\n' "${CHANGED[@]:-}"
+  printf '  D %s\n' "${DELETED[@]:-}"
+  git diff --stat HEAD -- "${CHANGED[@]:-}" "${DELETED[@]:-}" 2>/dev/null | head -20 || true
 fi
 [ "$BUILD" = 1 ] && echo "· 将本地构建 amd64 产物" || echo "· 本地不构建（CI 产物为准）"
 if [ "$PUSH" = 0 ]; then
@@ -153,11 +166,16 @@ if [ ${#CHANGED[@]} -gt 0 ]; then
     [ "$sha" = "$(git hash-object "$f")" ] || { echo "✗ blob sha 校验不一致: $f" >&2; exit 1; }
     BLOB_SHA[$f]=$sha
   done
-
+fi
+if [ ${#CHANGED[@]} -gt 0 ] || [ ${#DELETED[@]} -gt 0 ]; then
   echo "→ 构建 tree / commit..."
   tree_items=""
   for f in "${CHANGED[@]}"; do
     tree_items+="$(printf '{"path":"%s","mode":"100644","type":"blob","sha":"%s"}' "$f" "${BLOB_SHA[$f]}"),"
+  done
+  # 删除文件：tree item 用 sha:null 覆盖为空
+  for f in "${DELETED[@]}"; do
+    tree_items+="$(printf '{"path":"%s","mode":"100644","type":"blob","sha":null}' "$f"),"
   done
   tree_items=${tree_items%,}
   new_tree=$(api POST /git/trees "{\"base_tree\":\"$base_tree\",\"tree\":[$tree_items]}" ".sha" | jget '.sha' | head -1)
