@@ -1970,15 +1970,15 @@ function startAutoRefresh() {
 
 const theme = {
 
-    presets: ['#00ff9c', '#00e5ff', '#3d8bff', '#b26bff', '#ff5cf0', '#ff9d4d', '#ff5c5c', '#ffc247'],
+    presets: ['#2fe6a8', '#00e5ff', '#3d8bff', '#b26bff', '#ff5cf0', '#ff9d4d', '#ff5c5c', '#ffc247'],
 
     brightnessPresets: {
-        midnight: { label: '深邃', bg: { primary: '#060b09', secondary: '#030806', tertiary: '#0a1410', card: '#060b09', input: '#030806' } },
-        dark:     { label: '均衡', bg: { primary: '#101e17', secondary: '#0c1812', tertiary: '#1d3327', card: '#162920', input: '#102019' } },
-        soft:     { label: '明亮', bg: { primary: '#1a2e24', secondary: '#14241c', tertiary: '#25402f', card: '#1e3428', input: '#17281f' } },
+        midnight: { label: '深邃', bg: { primary: '#0a0f16', secondary: '#060a10', tertiary: '#0e1620', card: '#0a0f16', input: '#060a10' } },
+        dark:     { label: '均衡', bg: { primary: '#0f1723', secondary: '#0b121c', tertiary: '#1a2532', card: '#131c28', input: '#0e1520' } },
+        soft:     { label: '明亮', bg: { primary: '#16202e', secondary: '#101824', tertiary: '#202d3d', card: '#1a2636', input: '#131c29' } },
     },
 
-    accent: localStorage.getItem('theme_accent') || '#00ff9c',
+    accent: localStorage.getItem('theme_accent') || '#2fe6a8',
 
     brightness: localStorage.getItem('theme_brightness') || 'dark',
 
@@ -1986,7 +1986,7 @@ const theme = {
         hex = (hex || '').replace('#', '');
         if (hex.length === 3) hex = hex.split('').map(c => c + c).join('');
         const n = parseInt(hex, 16);
-        if (isNaN(n)) return { r: 0, g: 255, b: 156 };
+        if (isNaN(n)) return { r: 47, g: 230, b: 168 };
         return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 };
     },
 
@@ -2117,7 +2117,7 @@ const theme = {
         });
         const reset = document.getElementById('themeReset');
         if (reset) {
-            reset.addEventListener('click', () => { this.apply('#00ff9c', 'dark'); this.save(); toast('已恢复默认外观', 'success'); });
+            reset.addEventListener('click', () => { this.apply('#2fe6a8', 'dark'); this.save(); toast('已恢复默认外观', 'success'); });
         }
     },
 

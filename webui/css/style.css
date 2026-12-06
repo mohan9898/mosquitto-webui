@@ -4,47 +4,47 @@
    ============================================================ */
 
 :root {
-    /* 底色 — 深墨绿（提亮，保留绿相衬托荧光绿，但不再近黑） */
-    --bg-primary: #101e17;
-    --bg-secondary: #0c1812;
-    --bg-tertiary: #1d3327;
-    --bg-card: #162920;
-    --bg-input: #102019;
+    /* 底色 — 深蓝黑墨底（终端配网风格，默认档 dark） */
+    --bg-primary: #0f1723;
+    --bg-secondary: #0b121c;
+    --bg-tertiary: #1a2532;
+    --bg-card: #131c28;
+    --bg-input: #0e1520;
 
     /* 文字 */
-    --text-primary: #eaf6ef;
-    --text-secondary: #b6d6c3;
-    --text-muted: #97bca7;
+    --text-primary: #e8f0f4;
+    --text-secondary: #93a7b8;
+    --text-muted: #64788a;
 
-    /* 霓虹强调色 — 赛博荧光绿 */
-    --accent: #00ff9c;
-    --accent-hover: #5affbd;
-    --accent-dim: rgba(0, 255, 156, 0.09);
-    --accent-border: rgba(0, 255, 156, 0.28);
-    --accent-glow: rgba(0, 255, 156, 0.42);
-    --accent-glow-strong: rgba(0, 255, 156, 0.65);
+    /* 霓虹强调色 — 薄荷青绿（终端 mint） */
+    --accent: #2fe6a8;
+    --accent-hover: #6ff0c4;
+    --accent-dim: rgba(47, 230, 168, 0.09);
+    --accent-border: rgba(47, 230, 168, 0.28);
+    --accent-glow: rgba(47, 230, 168, 0.42);
+    --accent-glow-strong: rgba(47, 230, 168, 0.65);
 
-    /* 次强调 — 青柠（数据流第二色，与主绿同色系） */
-    --accent2: #b6ff3c;
-    --accent2-dim: rgba(182, 255, 60, 0.09);
-    --accent2-border: rgba(182, 255, 60, 0.25);
+    /* 次强调 — 青（由主题引擎按主色色相偏移派生） */
+    --accent2: #2f9ce6;
+    --accent2-dim: rgba(47, 156, 230, 0.09);
+    --accent2-border: rgba(47, 156, 230, 0.25);
 
-    /* 状态色 */
-    --success: #00ff9c;
+    /* 状态色（语义色不随主题变，保证告警可辨识） */
+    --success: #2fe6a8;
     --warning: #ffc247;
     --danger: #ff4d6d;
 
     /* 边框 */
-    --border: rgba(0, 255, 156, 0.28);
-    --border-dim: rgba(0, 255, 156, 0.14);
+    --border: rgba(47, 230, 168, 0.28);
+    --border-dim: rgba(47, 230, 168, 0.14);
 
     /* 氛围层（由主题引擎按所选主题色动态覆盖） */
-    --grid-line: rgba(0, 255, 156, 0.05);
-    --ambient-1: rgba(0, 255, 156, 0.09);
-    --ambient-2: rgba(182, 255, 60, 0.06);
-    --panel-1: rgba(16, 30, 23, 0.94);
-    --panel-2: rgba(16, 30, 23, 0.97);
-    --overlay: rgba(6, 16, 11, 0.72);
+    --grid-line: rgba(47, 230, 168, 0.05);
+    --ambient-1: rgba(47, 230, 168, 0.09);
+    --ambient-2: rgba(47, 156, 230, 0.06);
+    --panel-1: rgba(19, 28, 40, 0.94);
+    --panel-2: rgba(19, 28, 40, 0.97);
+    --overlay: rgba(15, 23, 35, 0.72);
 
     /* 尺寸与形状 */
     --sidebar-width: 260px;
@@ -183,7 +183,7 @@ body > .app::after {
     height: 100vh;
     z-index: 100;
     box-shadow: 1px 0 0 var(--accent-border),
-                2px 0 20px rgba(0, 255, 156, 0.05);
+                2px 0 20px rgba(47, 230, 168, 0.05);
 }
 
 /* 侧边栏顶部辉光线 */
@@ -310,7 +310,7 @@ body > .app::after {
 
 .status-dot.running {
     background: var(--success);
-    box-shadow: 0 0 10px var(--success), 0 0 20px rgba(0, 255, 156, 0.2);
+    box-shadow: 0 0 10px var(--success), 0 0 20px rgba(47, 230, 168, 0.2);
     animation: pulse 2s ease-in-out infinite;
 }
 
@@ -329,8 +329,8 @@ body > .app::after {
 }
 
 @keyframes pulse {
-    0%, 100% { box-shadow: 0 0 10px var(--success), 0 0 20px rgba(0, 255, 156, 0.2); }
-    50%      { box-shadow: 0 0 16px var(--success), 0 0 32px rgba(0, 255, 156, 0.3); }
+    0%, 100% { box-shadow: 0 0 10px var(--success), 0 0 20px rgba(47, 230, 168, 0.2); }
+    50%      { box-shadow: 0 0 16px var(--success), 0 0 32px rgba(47, 230, 168, 0.3); }
 }
 
 @keyframes ringPulse {
@@ -433,7 +433,7 @@ h3 {
 .card:hover {
     border-color: var(--accent);
     box-shadow: 0 0 0 1px var(--accent-border),
-                0 0 24px rgba(0, 255, 156, 0.08);
+                0 0 24px rgba(47, 230, 168, 0.08);
 }
 
 .card:hover::before, .card:hover::after {
@@ -592,7 +592,7 @@ h3 {
 .btn-success:hover {
     background: var(--success);
     color: var(--bg-primary);
-    box-shadow: 0 0 16px rgba(0, 255, 156, 0.3);
+    box-shadow: 0 0 16px rgba(47, 230, 168, 0.3);
 }
 
 .btn-warning {
@@ -650,7 +650,7 @@ h3 {
 
 .code-editor:focus {
     border-color: var(--accent);
-    box-shadow: 0 0 12px var(--accent-glow), inset 0 0 20px rgba(0, 255, 156, 0.03);
+    box-shadow: 0 0 12px var(--accent-glow), inset 0 0 20px rgba(47, 230, 168, 0.03);
 }
 
 .config-reference {
@@ -1014,7 +1014,7 @@ h3 {
     max-width: 400px;
     position: relative;
     box-shadow: 0 0 0 1px var(--accent-border),
-                0 0 40px rgba(0, 255, 156, 0.1);
+                0 0 40px rgba(47, 230, 168, 0.1);
     backdrop-filter: blur(12px);
     -webkit-backdrop-filter: blur(12px);
 }
@@ -1107,7 +1107,7 @@ h3 {
     max-width: 420px;
     position: relative;
     box-shadow: 0 0 0 1px var(--accent-border),
-                0 0 50px rgba(0, 255, 156, 0.12);
+                0 0 50px rgba(47, 230, 168, 0.12);
     backdrop-filter: blur(16px);
     -webkit-backdrop-filter: blur(16px);
 }
@@ -1219,7 +1219,7 @@ h3 {
     z-index: 10000;
     backdrop-filter: blur(10px);
     animation: toastIn 0.3s var(--ease-out);
-    box-shadow: 0 0 20px rgba(0, 255, 156, 0.1);
+    box-shadow: 0 0 20px rgba(47, 230, 168, 0.1);
 }
 
 .toast.success { border-color: var(--success); color: var(--success); }
@@ -1297,7 +1297,7 @@ h3 {
     outline-offset: 2px;
 }
 .switch input:checked + .slider {
-    background-color: rgba(0, 255, 156, 0.3);
+    background-color: rgba(47, 230, 168, 0.3);
     border-color: var(--accent);
     box-shadow: 0 0 12px var(--accent-glow);
 }
@@ -1396,7 +1396,7 @@ textarea:focus-visible {
 
 /* ---- 2. 平滑滚动 + 文本选中配色 ---- */
 html { scroll-behavior: smooth; }
-::selection { background: rgba(0, 255, 156, 0.28); color: #eafff5; }
+::selection { background: rgba(47, 230, 168, 0.28); color: #eaf6ff; }
 
 /* ---- 3. 入场编排：侧栏导航错峰滑入（3–6 组，60–120ms 间隔） ---- */
 @media (prefers-reduced-motion: no-preference) {
