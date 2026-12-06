@@ -173,16 +173,23 @@ else
 fi
 
 # ---------- 5. 创建 Release ----------
-rel_body=${MESSAGE:-"发布 webui v$WEBUI_VER"}
-rel_json=$(printf '{"tag_name":"v%s","name":"v%s","body":%s}' "$REL_VER" "$REL_VER" "$(printf '%s' "$rel_body" | jq -Rs .)")
-rel_out=$(api POST /releases "$rel_json" ".html_url // .message")
-rel_url=$(printf '%s' "$rel_out" | jget '.html_url' | head -1)
-if [ -n "$rel_url" ] && [ "$rel_url" != "null" ]; then
-  echo "✓ Release 已创建: $rel_url"
-elif printf '%s' "$rel_out" | jget '.message' | grep -q 'already_exists'; then
-  echo "· Release v$REL_VER 已存在，跳过"
+api404() { # 同 api，但 404 视为空结果（存在性检查用）
+  local out
+  out=$(api "$@") && { printf '%s' "$out" | grep -q '"status": *"404"' || printf '%s' "$out"; }
+  return 0
+}
+if [ -n "$(api404 GET "/releases/tags/v$REL_VER" "" ".id")" ]; then
+  echo "· Release v$REL_VER 已存在，跳过创建"
 else
-  echo "⚠ Release 创建返回: $(printf '%s' "$rel_out" | jget '.message')"
+  rel_body=${MESSAGE:-"发布 webui v$WEBUI_VER"}
+  rel_json=$(printf '{"tag_name":"v%s","name":"v%s","body":%s}' "$REL_VER" "$REL_VER" "$(printf '%s' "$rel_body" | jq -Rs .)")
+  rel_out=$(api POST /releases "$rel_json" ".html_url // .message")
+  rel_url=$(printf '%s' "$rel_out" | jget '.html_url' | head -1)
+  if [ -n "$rel_url" ] && [ "$rel_url" != "null" ]; then
+    echo "✓ Release 已创建: $rel_url"
+  else
+    echo "⚠ Release 创建返回: $(printf '%s' "$rel_out" | jget '.message')"
+  fi
 fi
 
 # ---------- 6. 等 CI（可选） ----------
