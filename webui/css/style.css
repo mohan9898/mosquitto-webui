@@ -798,7 +798,16 @@ h3 {
     font-size: 14px;
     outline: none;
     font-family: var(--font-mono);
-    transition: border-color 0.2s, box-shadow 0.2s;
+    caret-color: var(--accent);
+    transition: border-color 0.2s, box-shadow 0.2s, background 0.2s;
+}
+
+/* 悬停反馈：底线提亮 + 微升背景 */
+.form-group input:hover:not(:disabled),
+.form-group select:hover:not(:disabled),
+.form-group textarea:hover:not(:disabled) {
+    border-bottom-color: var(--accent);
+    background: rgba(47, 230, 168, 0.03);
 }
 
 .form-group input:focus,
@@ -806,6 +815,71 @@ h3 {
 .form-group textarea:focus {
     border-bottom-color: var(--accent);
     box-shadow: 0 2px 12px -4px var(--accent-glow);
+}
+
+/* 占位符与禁用态 */
+.form-group input::placeholder,
+.form-group textarea::placeholder {
+    color: var(--text-muted);
+    opacity: 0.7;
+}
+.form-group input:disabled,
+.form-group select:disabled,
+.form-group textarea:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+    border-bottom-style: dashed;
+}
+
+/* select：HUD 化下拉箭头（替换原生箭头） */
+.form-group select {
+    appearance: none;
+    -webkit-appearance: none;
+    padding-right: 36px;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%232fe6a8' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 14px center;
+    cursor: pointer;
+}
+.form-group select option {
+    background: var(--bg-card);
+    color: var(--text-primary);
+}
+
+/* checkbox-label：HUD 方框复选框（替换原生勾选框） */
+.checkbox-label input {
+    appearance: none;
+    -webkit-appearance: none;
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    flex: none;
+    background: var(--bg-input);
+    border: 1px solid var(--accent-border);
+    cursor: pointer;
+    position: relative;
+    transition: border-color 0.2s, background 0.2s, box-shadow 0.2s;
+}
+.checkbox-label input::after {
+    content: "";
+    position: absolute;
+    top: 2px; left: 5px;
+    width: 4px; height: 8px;
+    border-right: 2px solid var(--bg-primary);
+    border-bottom: 2px solid var(--bg-primary);
+    transform: rotate(45deg) scale(0);
+    transition: transform 0.2s var(--ease-out);
+}
+.checkbox-label input:checked {
+    background: var(--accent);
+    box-shadow: 0 0 8px var(--accent-glow);
+}
+.checkbox-label input:checked::after {
+    transform: rotate(45deg) scale(1);
+}
+.checkbox-label input:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
 }
 
 .form-group textarea {
@@ -831,6 +905,7 @@ h3 {
     height: 16px;
     accent-color: var(--accent);
 }
+/* ↑ 旧规则已被下方 HUD 方框复选框覆盖（见 form-group 段） */
 
 .history-list {
     max-height: 300px;
@@ -1765,4 +1840,41 @@ html { scroll-behavior: smooth; }
 @media (max-width: 560px) {
     .alert-channels { grid-template-columns: 1fr; }
     .alert-terminal .k { min-width: 110px; }
+}
+
+/* ============================================================
+   INPUT LAYER — 全站输入控件精修
+   终端风代码区 · HUD 下拉箭头 · 方框复选框
+   ============================================================ */
+
+/* ---- 代码区 textarea（ACL 编辑器 / 配置导入） ---- */
+.code-area {
+    width: 100%;
+    padding: 14px 18px;
+    background: var(--bg-input);
+    border: 1px solid var(--border-dim);
+    border-left: 2px solid var(--accent-border);
+    border-radius: 0;
+    color: var(--text-primary);
+    font-family: var(--font-mono);
+    font-size: 13px;
+    line-height: 1.8;
+    caret-color: var(--accent);
+    outline: none;
+    resize: vertical;
+    transition: border-color 0.2s, box-shadow 0.2s;
+}
+.code-area:hover {
+    border-color: var(--accent-border);
+    border-left-color: var(--accent);
+}
+.code-area:focus {
+    border-color: var(--accent-border);
+    border-left-color: var(--accent);
+    box-shadow: 0 0 16px rgba(47, 230, 168, 0.08),
+                inset 0 0 24px rgba(47, 230, 168, 0.03);
+}
+.code-area::placeholder {
+    color: var(--text-muted);
+    opacity: 0.7;
 }

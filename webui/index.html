@@ -671,7 +671,7 @@
                 <h1>ACL 文件编辑</h1>
                 <div class="card">
                     <h3>ACL 文件内容</h3>
-                    <textarea id="aclEditor" rows="20" style="width:100%;font-family:monospace;font-size:13px;" placeholder="ACL 文件当前为空，可直接输入规则后保存"></textarea>
+                    <textarea id="aclEditor" rows="20" class="code-area" style="width:100%;" placeholder="ACL 文件当前为空，可直接输入规则后保存"></textarea>
                     <div style="margin-top:10px;">
                         <button class="btn btn-primary" onclick="acl.save()"><i class="icon" data-icon="save"></i>保存并重载</button>
                         <button class="btn btn-secondary" onclick="acl.load()"><i class="icon" data-icon="refresh"></i>重新加载</button>
@@ -799,7 +799,7 @@
                 </div>
                 <div class="card">
                     <h3>导入配置</h3>
-                    <textarea id="configImportArea" rows="15" style="width:100%;font-family:monospace;font-size:13px;" placeholder="粘贴 mosquitto.conf 内容..."></textarea>
+                    <textarea id="configImportArea" rows="15" class="code-area" style="width:100%;" placeholder="粘贴 mosquitto.conf 内容..."></textarea>
                     <div style="margin-top:10px;">
                         <button class="btn btn-success" onclick="configIO.importConfig()"><i class="icon" data-icon="upload"></i>导入并应用</button>
                     </div>
