@@ -177,7 +177,7 @@ rel_body=${MESSAGE:-"发布 webui v$WEBUI_VER"}
 rel_json=$(printf '{"tag_name":"v%s","name":"v%s","body":%s}' "$REL_VER" "$REL_VER" "$(printf '%s' "$rel_body" | jq -Rs .)")
 rel_out=$(api POST /releases "$rel_json" ".html_url // .message")
 rel_url=$(printf '%s' "$rel_out" | jget '.html_url' | head -1)
-if [ -n "$rel_url" ]; then
+if [ -n "$rel_url" ] && [ "$rel_url" != "null" ]; then
   echo "✓ Release 已创建: $rel_url"
 elif printf '%s' "$rel_out" | jget '.message' | grep -q 'already_exists'; then
   echo "· Release v$REL_VER 已存在，跳过"
