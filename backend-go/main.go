@@ -865,6 +865,120 @@ func saveAlerts(alerts map[string]string) map[string]interface{} {
 
 
 
+// mqttAuthEnabled 从 settings 表读取 MQTT 客户端认证开关，默认 false（开箱即用，允许匿名）。
+func mqttAuthEnabled() bool {
+	// bootstrapMosquitto() 在 initDB() 之前调用，此时 db 尚未初始化；
+	// 首次启动读不到开关时返回 false（默认允许匿名），符合开箱即用设计。
+	if db == nil {
+		return false
+	}
+	var value string
+	err := db.QueryRow("SELECT value FROM settings WHERE key = 'mqtt_auth_enabled'").Scan(&value)
+	if err != nil {
+		return false
+	}
+	return value == "true" || value == "1"
+}
+
+// getMqttAuthStatus 返回当前 MQTT 认证状态与实际生效的匿名连接开关。
+func getMqttAuthStatus() map[string]interface{} {
+	enabled := mqttAuthEnabled()
+	confFile := filepath.Join(mosqRunDir, "mosquitto.conf")
+	anonymous := true
+	if data, err := os.ReadFile(confFile); err == nil {
+		for _, line := range strings.Split(string(data), "\n") {
+			if strings.HasPrefix(strings.TrimSpace(line), "allow_anonymous false") {
+				anonymous = false
+				break
+			}
+		}
+	}
+	return map[string]interface{}{
+		"success":   true,
+		"enabled":   enabled,
+		"anonymous": anonymous,
+	}
+}
+
+// setMqttAuth 开启/关闭 MQTT 客户端认证：改写 mosquitto.conf 的 allow_anonymous 与 password_file，
+// 持久化开关到 settings，并重载 broker 使其生效。关闭时保持匿名连接、移除 password_file。
+func setMqttAuth(enabled bool) map[string]interface{} {
+	confFile := filepath.Join(mosqRunDir, "mosquitto.conf")
+	data, err := os.ReadFile(confFile)
+	if err != nil {
+		return map[string]interface{}{"success": false, "message": "读取配置失败: " + err.Error()}
+	}
+
+	lines := strings.Split(string(data), "\n")
+	base := make([]string, 0, len(lines))
+	for _, line := range lines {
+		trimmed := strings.TrimSpace(line)
+		// 跳过原有的 allow_anonymous 与 password_file，稍后按开关重写
+		if strings.HasPrefix(trimmed, "allow_anonymous ") || strings.HasPrefix(trimmed, "password_file ") {
+			continue
+		}
+		base = append(base, line)
+	}
+
+	anonValue := "true"
+	if enabled {
+		anonValue = "false"
+	}
+	// 在每个 listener 段落补 allow_anonymous，并在首个监听后加 password_file
+	out := make([]string, 0, len(base)+6)
+	pwAdded := false
+	for _, line := range base {
+		out = append(out, line)
+		if strings.HasPrefix(strings.TrimSpace(line), "listener ") {
+			out = append(out, "allow_anonymous "+anonValue)
+			if enabled && !pwAdded {
+				out = append(out, "password_file "+PasswdFile)
+				pwAdded = true
+			}
+		}
+	}
+
+	newConf := strings.Join(out, "\n")
+	if !strings.HasSuffix(newConf, "\n") {
+		newConf += "\n"
+	}
+	if err := os.WriteFile(confFile, []byte(newConf), 0644); err != nil {
+		return map[string]interface{}{"success": false, "message": "保存配置失败: " + err.Error()}
+	}
+	// 开启认证前确保密码文件存在且对 mosquitto(nobody) 可读，否则 reload 会失败
+	if enabled {
+		if _, err := os.Stat(PasswdFile); os.IsNotExist(err) {
+			os.WriteFile(PasswdFile, []byte(""), 0644)
+		}
+		os.Chmod(PasswdFile, 0644)
+	}
+
+	value := "false"
+	if enabled {
+		value = "true"
+	}
+	if _, err := db.Exec("INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES ('mqtt_auth_enabled', ?, datetime('now'))", value); err != nil {
+		return map[string]interface{}{"success": false, "message": "保存开关失败: " + err.Error()}
+	}
+
+	msg := "MQTT 认证已关闭，允许匿名连接"
+	if enabled {
+		msg = "MQTT 认证已开启，客户端需使用设备账号连接"
+	}
+	// 优先热重载；broker 未运行（如之前因权限崩溃）则自动拉起。
+	reload := reloadMosquitto()
+	applyMsg := fmt.Sprintf("%v", reload["message"])
+	if reload["success"] != true {
+		started := startMosquitto()
+		applyMsg = fmt.Sprintf("%v", started["message"])
+	}
+	return map[string]interface{}{
+		"success": true,
+		"message": msg + "；" + applyMsg,
+		"enabled": enabled,
+	}
+}
+
 func getConfig() map[string]interface{} {
 
 	confFile := filepath.Join(mosqRunDir, "mosquitto.conf")
@@ -1007,6 +1121,8 @@ func addUser(username, password string) map[string]interface{} {
 
 	}
 
+	os.Chmod(PasswdFile, 0644) // mosquitto drop 到 nobody 后需可读
+
 	return map[string]interface{}{"success": true, "message": fmt.Sprintf("用户 %s 已添加", username)}
 
 }
@@ -1023,6 +1139,8 @@ func deleteUser(username string) map[string]interface{} {
 
 	}
 
+	os.Chmod(PasswdFile, 0644) // mosquitto drop 到 nobody 后需可读
+
 	return map[string]interface{}{"success": true, "message": fmt.Sprintf("用户 %s 已删除", username)}
 
 }
@@ -1038,6 +1156,8 @@ func changePassword(username, password string) map[string]interface{} {
 		return map[string]interface{}{"success": false, "message": err.Error()}
 
 	}
+
+	os.Chmod(PasswdFile, 0644) // mosquitto drop 到 nobody 后需可读
 
 	return map[string]interface{}{"success": true, "message": fmt.Sprintf("用户 %s 密码已修改", username)}
 
@@ -1953,6 +2073,10 @@ func handleGet(w http.ResponseWriter, r *http.Request) {
 
 		writeJSON(w, getUsers(), 200)
 
+	case "/api/mqtt-auth":
+
+		writeJSON(w, getMqttAuthStatus(), 200)
+
 	case "/api/connections":
 
 		writeJSON(w, getConnections(), 200)
@@ -2104,6 +2228,12 @@ func handlePost(w http.ResponseWriter, r *http.Request) {
 		password, _ := data["password"].(string)
 
 		writeJSON(w, changePassword(username, password), 200)
+
+	case "/api/mqtt-auth":
+
+		enabled, _ := data["enabled"].(bool)
+
+		writeJSON(w, setMqttAuth(enabled), 200)
 
 	case "/api/bridges":
 
@@ -2476,13 +2606,20 @@ func bootstrapMosquitto() {
 		}
 	}
 
-	// 写 mosquitto.conf
+	// 写 mosquitto.conf（遵循 MQTT 认证开关：默认匿名，开启后要求设备账号）
 	confFile := filepath.Join(runDir, "mosquitto.conf")
+	authEnabled := mqttAuthEnabled()
+	anonValue := "true"
+	pwLine := ""
+	if authEnabled {
+		anonValue = "false"
+		pwLine = "password_file " + PasswdFile + "\n"
+	}
 	conf := fmt.Sprintf(`pid_file %s
 persistence true
 persistence_location %s
-listener 1883
-allow_anonymous true
+%slistener 1883
+allow_anonymous %s
 listener 8883
 protocol mqtt
 certfile %s
@@ -2490,12 +2627,14 @@ keyfile %s
 tls_version tlsv1.2
 listener 8080
 protocol websockets
-allow_anonymous true
+allow_anonymous %s
 log_dest file %s
 log_dest stdout
 `, filepath.Join(runDir, "data", "mosquitto.pid"),
 		filepath.Join(runDir, "data")+"/",
+		pwLine, anonValue,
 		certFile, keyFile,
+		anonValue,
 		filepath.Join(runDir, "log")+"/mosquitto.log")
 	os.WriteFile(confFile, []byte(conf), 0644)
 
@@ -2609,9 +2748,11 @@ func main() {
 		// 避免硬编码 /etc/mosquitto/passwd 在自包含部署中不存在。
 		PasswdFile = filepath.Join(dataDir, "passwd")
 		// mosquitto_passwd 不会自动创建密码文件，首次运行先建空文件。
+		// mosquitto 2.x 启动后 drop 到 nobody，需保证密码文件对该用户可读（0644）。
 		if _, err := os.Stat(PasswdFile); os.IsNotExist(err) {
-			os.WriteFile(PasswdFile, []byte(""), 0600)
+			os.WriteFile(PasswdFile, []byte(""), 0644)
 		}
+		os.Chmod(PasswdFile, 0644)
 	}
 
 	// 初始化数据库

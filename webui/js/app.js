@@ -942,6 +942,8 @@ const users = {
 
         }
 
+        mqttAuth.refresh();
+
     },
 
 
@@ -1064,6 +1066,49 @@ const users = {
 
     },
 
+};
+
+// ============ MQTT 客户端认证开关 ============
+const mqttAuth = {
+    async refresh() {
+        const el = document.getElementById('mqttAuthEnabled');
+        const hint = document.getElementById('mqttAuthHint');
+        if (!el) return;
+        try {
+            const data = await api.request('/api/mqtt-auth');
+            if (data.success) {
+                el.checked = !!data.enabled;
+                hint.textContent = data.enabled ? '已开启：设备连接需使用账号密码' : '已关闭：允许匿名连接';
+            }
+        } catch (e) {
+            if (hint) hint.textContent = '状态读取失败';
+        }
+    },
+
+    async toggle(enabled) {
+        const hint = document.getElementById('mqttAuthHint');
+        if (hint) hint.textContent = '正在切换…';
+        try {
+            const result = await api.request('/api/mqtt-auth', {
+                method: 'POST',
+                body: JSON.stringify({ enabled: enabled }),
+            });
+            if (result.success) {
+                alert(result.message || '切换成功');
+                if (hint) hint.textContent = enabled ? '已开启：设备连接需使用账号密码' : '已关闭：允许匿名连接';
+            } else {
+                if (hint) hint.textContent = '切换失败';
+                alert(result.message || '切换失败');
+                const el = document.getElementById('mqttAuthEnabled');
+                if (el) el.checked = !enabled;
+            }
+        } catch (e) {
+            if (hint) hint.textContent = '切换失败';
+            alert('切换失败：' + e.message);
+            const el = document.getElementById('mqttAuthEnabled');
+            if (el) el.checked = !enabled;
+        }
+    },
 };
 
 

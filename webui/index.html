@@ -91,7 +91,7 @@
                     <span class="nav-icon">📈</span> 统计信息
                 </a>
                 <a href="#" class="nav-item" data-page="users">
-                    <span class="nav-icon">👤</span> 用户管理
+                    <span class="nav-icon">👤</span> MQTT 设备账号
                 </a>
                 <a href="#" class="nav-item" data-page="connections">
                     <span class="nav-icon">🔗</span> 连接监控
@@ -368,9 +368,26 @@
                 </div>
             </div>
 
-            <!-- 用户管理 -->
+            <!-- MQTT 设备账号（与 WebUI 登录账号是两套独立体系） -->
             <div class="page" id="page-users">
-                <h1>用户管理</h1>
+                <h1>MQTT 设备账号</h1>
+                <div class="card">
+                    <div class="card-header">
+                        <h3>MQTT 客户端认证</h3>
+                    </div>
+                    <p style="color:var(--text-muted,#888);font-size:13px;line-height:1.6;margin:8px 0 16px;">
+                        此处管理的是 <b>MQTT 设备连接 broker 用的账号</b>，与登录本控制台的 WebUI 账号相互独立。
+                        默认关闭时允许匿名连接（开箱即用）；开启后，1883/8080 端口的设备连接必须提供下方账号密码。
+                    </p>
+                    <div class="form-group" style="display:flex;align-items:center;gap:12px;">
+                        <label style="margin:0;">启用 MQTT 客户端认证</label>
+                        <label class="switch">
+                            <input type="checkbox" id="mqttAuthEnabled" onchange="mqttAuth.toggle(this.checked)" />
+                            <span class="slider"></span>
+                        </label>
+                        <span id="mqttAuthHint" style="color:var(--text-muted,#888);font-size:13px;">--</span>
+                    </div>
+                </div>
                 <div class="card">
                     <div class="card-header">
                         <h3>添加用户</h3>
