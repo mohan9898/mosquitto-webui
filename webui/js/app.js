@@ -1699,9 +1699,19 @@ const acl = {
 
             const d = await api.get('/api/acl');
 
-            if (d.success) document.getElementById('aclEditor').value = d.content || '';
+            if (d.success) {
 
-        } catch(e) { document.getElementById('aclEditor').value = '加载失败: ' + e.message; }
+                document.getElementById('aclEditor').value = d.content || '';
+
+            } else {
+
+                document.getElementById('aclEditor').value = '';
+
+                toast('ACL 加载失败: ' + (d.message || '未知错误'), 'error');
+
+            }
+
+        } catch(e) { document.getElementById('aclEditor').value = ''; toast('ACL 加载失败: ' + e.message, 'error'); }
 
     },
 
