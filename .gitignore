@@ -3,3 +3,5 @@ dist/
 
 # 本地视觉验证截图
 screenshots/
+__pycache__/
+*.pyc

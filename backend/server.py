@@ -6,6 +6,7 @@ Mosquitto Web UI 后端服务
 包含 SQLite 数据库 + JWT 登录认证
 """
 import os
+import re
 import json
 import sqlite3
 import hashlib
@@ -424,23 +425,66 @@ def change_password(username, password):
         return {"success": False, "message": str(e)}
 
 # ============ 连接监控 ============
-def get_connections():
-    """获取连接信息"""
+def _broker_listen_ports():
+    """从 mosquitto.conf 解析 broker 监听端口集合"""
+    ports = set()
     try:
+        with open(MOSQUITTO_CONF, "r") as f:
+            for line in f:
+                s = line.strip()
+                if (s.startswith("listener ") or s.startswith("port ")) and not s.startswith("#"):
+                    p = s.split()[1] if len(s.split()) > 1 else ""
+                    if p.isdigit():
+                        ports.add(int(p))
+    except Exception:
+        pass
+    return ports or {1883}
+
+def _addr_split(addr):
+    """拆分 ip:port，兼容 IPv6 [::]:1883 格式"""
+    if addr.startswith("["):
+        host, _, rest = addr[1:].partition("]")
+        return host, rest.lstrip(":")
+    host, _, port = addr.rpartition(":")
+    return host, port
+
+def get_connections():
+    """获取连接信息：仅统计连入 broker 监听端口的 established 连接，显示真实对端地址"""
+    try:
+        ports = _broker_listen_ports()
         result = subprocess.run(["ss", "-tn", "state", "established"],
                               capture_output=True, text=True, timeout=5)
         clients = []
         for line in result.stdout.strip().split("\n")[1:]:
             parts = line.split()
-            if len(parts) >= 4:
-                clients.append({
-                    "client_id": parts[3].split(":")[-1],
-                    "ip": parts[3].split(":")[0],
-                    "connected_at": "-",
-                    "username": "-"
-                })
-        return {"success": True, "current": len(clients), "total": len(clients),
-                "disconnected": 0, "bridges": 0, "clients": clients}
+            # 兼容 5 列（State Recv-Q Send-Q Local Peer）与 4 列（无 State）两种输出
+            if len(parts) >= 5:
+                local, peer = parts[3], parts[4]
+            elif len(parts) == 4:
+                local, peer = parts[2], parts[3]
+            else:
+                continue
+            local_host, local_port = _addr_split(local)
+            if not local_port.isdigit() or int(local_port) not in ports:
+                continue
+            peer_host, peer_port = _addr_split(peer)
+            # IPv4-mapped IPv6 (::ffff:a.b.c.d) 显示为纯 IPv4
+            if peer_host.startswith("::ffff:"):
+                mapped = peer_host[7:]
+                if re.fullmatch(r"\d{1,3}(\.\d{1,3}){3}", mapped):
+                    peer_host = mapped
+            clients.append({
+                "client_id": f"{peer_host}:{peer_port}",
+                "ip": peer_host,
+                "local_port": str(local_port),
+                "connected_at": "-",
+                "username": "-"
+            })
+        unique_peers = len({c["ip"] for c in clients})
+        bridges = get_bridges().get("bridges", [])
+        return {"success": True, "current": len(clients), "unique": unique_peers,
+                "ports": ",".join(str(p) for p in sorted(ports)),
+                "bridges": len(bridges), "clients": clients}
     except Exception as e:
         return {"success": False, "message": str(e)}
 

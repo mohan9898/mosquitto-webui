@@ -1202,13 +1202,13 @@ const connections = {
 
         if (data.success) {
 
-            document.getElementById('connCount').textContent = data.current || '--';
+            document.getElementById('connCount').textContent = data.current ?? '--';
 
-            document.getElementById('connTotal').textContent = data.total || '--';
+            document.getElementById('connUnique').textContent = data.unique ?? '--';
 
-            document.getElementById('connDisconnected').textContent = data.disconnected || '--';
+            document.getElementById('connPorts').textContent = data.ports || '--';
 
-            document.getElementById('connBridges').textContent = data.bridges || '--';
+            document.getElementById('connBridges').textContent = data.bridges ?? '--';
 
 
 
@@ -1220,13 +1220,9 @@ const connections = {
 
                     <tr>
 
-                        <td><strong>${c.client_id}</strong></td>
+                        <td><strong>${escapeHtml(c.ip || '-')}</strong></td>
 
-                        <td>${c.username || '-'}</td>
-
-                        <td><code>${c.ip || '-'}</code></td>
-
-                        <td>${c.connected_at || '-'}</td>
+                        <td><code>${escapeHtml(c.local_port || '-')}</code></td>
 
                         <td><span class="status-dot running"></span> 在线</td>
 
@@ -1236,7 +1232,7 @@ const connections = {
 
             } else {
 
-                tbody.innerHTML = '<tr><td colspan="5" class="empty">暂无连接</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="3" class="empty">暂无连接</td></tr>';
 
             }
 

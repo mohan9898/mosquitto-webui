@@ -7,7 +7,7 @@
 set -e
 
 VERSION="2.1.4"
-WEBUI_VERSION="1.2.5"
+WEBUI_VERSION="1.2.6"
 BUILD_DIR="/tmp/mosquitto-bin"
 PKG_NAME="mosquitto-webui"
 OUTPUT="${PKG_NAME}_${VERSION}-${WEBUI_VERSION}_linux_amd64.bin"
