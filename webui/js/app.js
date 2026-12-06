@@ -298,6 +298,8 @@ const ICONS = {
     grid: '<rect x="4" y="4" width="7" height="7" rx="1"/><rect x="13" y="4" width="7" height="7" rx="1"/><rect x="4" y="13" width="7" height="7" rx="1"/><rect x="13" y="13" width="7" height="7" rx="1"/>',
     building: '<rect x="4" y="3" width="16" height="18" rx="1.5"/><path d="M9 7h2M13 7h2M9 11h2M13 11h2M9 15h2M13 15h2"/><path d="M10 21v-3h4v3"/>',
     bell: '<path d="M18 9a6 6 0 1 0-12 0c0 6-2.5 7-2.5 7h17S18 15 18 9z"/><path d="M10 19.5a2.2 2.2 0 0 0 4 0"/>',
+    mail: '<rect x="3" y="5" width="18" height="14" rx="1.5"/><path d="M3.5 6.5L12 13l8.5-6.5"/>',
+    webhook: '<circle cx="6" cy="17" r="2.5"/><circle cx="18" cy="17" r="2.5"/><circle cx="12" cy="6" r="2.5"/><path d="M10.2 7.7L7 14.5M13.8 7.7L17 14.5M8.5 17h7"/>',
     folder: '<path d="M3 6a1.5 1.5 0 0 1 1.5-1.5h5L12 7h7.5A1.5 1.5 0 0 1 21 8.5V18a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18V6z"/>',
     palette: '<circle cx="12" cy="12" r="8.5"/><circle cx="9" cy="10" r="1.1" fill="currentColor" stroke="none"/><circle cx="14" cy="8.5" r="1.1" fill="currentColor" stroke="none"/><circle cx="15.5" cy="12.5" r="1.1" fill="currentColor" stroke="none"/>',
     refresh: '<path d="M20.5 3v6h-6"/><path d="M3.5 21v-6h6"/><path d="M20 9a8.3 8.3 0 0 0-14.5-4L3.5 7"/><path d="M4 15a8.3 8.3 0 0 0 14.5 4l2-2"/>',
@@ -579,7 +581,7 @@ function navigate(page) {
 
     if (page === 'brokers') brokers.refresh();
 
-    if (page === 'alerts') alerts.refresh();
+    if (page === 'alerts') { alerts.refresh(); }
 
     if (page === 'system') loadSystemInfo();
 
@@ -1913,42 +1915,61 @@ const brokers = {
 
 const alerts = {
 
+    _bound: false,
+
+    // 通道卡 / Webhook 行随开关状态联动
+    sync() {
+        const email = document.getElementById('alertEmail');
+        const ding = document.getElementById('alertDing');
+        const webhookRow = document.getElementById('webhookRow');
+        if (!email || !ding || !webhookRow) return;
+        email.closest('.alert-channel').classList.toggle('is-on', email.checked);
+        ding.closest('.alert-channel').classList.toggle('is-on', ding.checked);
+        webhookRow.classList.toggle('is-disabled', !ding.checked);
+        document.getElementById('webhookHint').textContent = ding.checked
+            ? '钉钉群机器人的 Webhook 推送地址（必填）'
+            : '开启钉钉通知后需填写此地址';
+        if (!this._bound) {
+            this._bound = true;
+            email.addEventListener('change', () => this.sync());
+            ding.addEventListener('change', () => this.sync());
+        }
+    },
+
     async refresh() {
-
         try {
-
             const d = await api.get('/api/alerts');
-
             const display = document.getElementById('alertConfigDisplay');
-
             if (d.success && d.alerts && d.alerts.length) {
-
-                display.innerHTML = d.alerts.map(a => `<div><b>${a.key}:</b> ${a.value}</div>`).join('');
-
-            } else { display.innerHTML = '暂无告警配置'; }
-
-        } catch(e) { document.getElementById('alertConfigDisplay').innerHTML = '加载失败'; }
-
+                display.innerHTML = d.alerts.map(a =>
+                    `<div class="kv"><span class="k">${escapeHtml(a.key)}</span><span class="v">${escapeHtml(a.value)}</span></div>`
+                ).join('');
+            } else {
+                display.innerHTML = '<div class="empty">// 暂无告警配置 — 在上方开启通知通道并保存</div>';
+            }
+        } catch(e) {
+            document.getElementById('alertConfigDisplay').innerHTML =
+                '<div class="empty alert-terminal--err">// 加载失败: ' + escapeHtml(e.message) + '</div>';
+        }
+        this.sync();
     },
 
     async save() {
-
+        const ding = document.getElementById('alertDing').checked;
+        const webhook = document.getElementById('alertWebhook').value.trim();
+        if (ding && !webhook) {
+            toast('已开启钉钉通知，请先填写 Webhook URL', 'warning');
+            document.getElementById('alertWebhook').focus();
+            return;
+        }
         const config = {
-
             'alert_email': document.getElementById('alertEmail').checked ? 'true' : 'false',
-
-            'alert_ding': document.getElementById('alertDing').checked ? 'true' : 'false',
-
-            'alert_webhook': document.getElementById('alertWebhook').value,
-
+            'alert_ding': ding ? 'true' : 'false',
+            'alert_webhook': webhook,
         };
-
         const d = await api.post('/api/alerts', { alerts: config });
-
         toast(d.success ? '告警配置已保存' : d.message, d.success ? 'success' : 'error');
-
         this.refresh();
-
     },
 
 };

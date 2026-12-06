@@ -745,23 +745,49 @@
 
             <div class="page" id="page-alerts">
                 <h1>告警通知</h1>
+                <div class="alert-sub">// NOTIFY CHANNELS — 选择异常事件的推送通道，保存后立即生效</div>
                 <div class="card">
-                    <h3>告警配置</h3>
-                    <div style="margin-bottom:10px;">
-                        <label>邮件通知: </label>
-                        <input type="checkbox" id="alertEmail"> 邮件通知
-                        <label style="margin-left:15px;">钉钉通知: </label>
-                        <input type="checkbox" id="alertDing"> 钉钉通知
+                    <h3>通知通道</h3>
+                    <div class="alert-channels">
+                        <label class="alert-channel">
+                            <input type="checkbox" id="alertEmail" class="alert-check">
+                            <span class="alert-channel-head">
+                                <span class="alert-channel-icon" data-icon="mail"></span>
+                                <span class="alert-channel-name">邮件通知</span>
+                                <span class="alert-state" aria-hidden="true"></span>
+                            </span>
+                            <span class="alert-channel-desc">broker 异常时发送邮件提醒</span>
+                        </label>
+                        <label class="alert-channel">
+                            <input type="checkbox" id="alertDing" class="alert-check">
+                            <span class="alert-channel-head">
+                                <span class="alert-channel-icon" data-icon="webhook"></span>
+                                <span class="alert-channel-name">钉钉通知</span>
+                                <span class="alert-state" aria-hidden="true"></span>
+                            </span>
+                            <span class="alert-channel-desc">推送到钉钉群机器人，需配置 Webhook</span>
+                        </label>
+                        <label class="alert-channel alert-channel--static">
+                            <span class="alert-channel-head">
+                                <span class="alert-channel-icon" data-icon="bell"></span>
+                                <span class="alert-channel-name">站内提醒</span>
+                                <span class="alert-state alert-state--always" aria-hidden="true"></span>
+                            </span>
+                            <span class="alert-channel-desc">Web UI 消息中心，始终开启</span>
+                        </label>
                     </div>
-                    <div style="margin-bottom:10px;">
-                        <label>Webhook URL: </label>
-                        <input type="text" id="alertWebhook" style="width:300px;" placeholder="https://oapi.dingtalk.com/robot/send?access_token=...">
+                    <div class="alert-webhook-row" id="webhookRow">
+                        <label class="alert-field-label" for="alertWebhook">WEBHOOK URL</label>
+                        <div class="form-group">
+                            <input type="text" id="alertWebhook" placeholder="https://oapi.dingtalk.com/robot/send?access_token=...">
+                        </div>
+                        <div class="alert-field-hint" id="webhookHint">钉钉群机器人的 Webhook 推送地址</div>
                     </div>
                     <button class="btn btn-primary" onclick="alerts.save()"><i class="icon" data-icon="save"></i>保存告警配置</button>
                 </div>
                 <div class="card">
-                    <h3>当前告警配置</h3>
-                    <div id="alertConfigDisplay" style="font-family:monospace;font-size:13px;">加载中...</div>
+                    <h3>当前生效配置</h3>
+                    <div class="alert-terminal" id="alertConfigDisplay">加载中...</div>
                 </div>
             </div>
 
