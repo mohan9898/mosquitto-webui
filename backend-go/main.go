@@ -10,6 +10,7 @@ import (
 
 	"database/sql"
 
+	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
 
@@ -80,6 +81,10 @@ var (
 	SecDB = "/var/lib/mosquitto/dynamic-security.json"
 
 	BackupDir = "/var/backups/mosquitto-webui"
+
+	// 官方插件目录（mosquitto_password_file / mosquitto_acl_file / dynamic_security 等），
+	// 打包产物位于 exe 同目录 lib/ 下，运行时在此查找
+	WebuiPluginDir = ""
 
 	WebuiDir   = "" // set in main()
 	mosqRunDir = "" // set in bootstrapMosquitto()
@@ -824,19 +829,67 @@ func getMqttAuthStatus() map[string]interface{} {
 
 // setMqttAuth 开启/关闭 MQTT 客户端认证：改写 mosquitto.conf 的 allow_anonymous 与 password_file，
 // 持久化开关到 settings，并重载 broker 使其生效。关闭时保持匿名连接、移除 password_file。
-func setMqttAuth(enabled bool) map[string]interface{} {
-	confFile := filepath.Join(mosqRunDir, "mosquitto.conf")
+// 官方插件式认证块标记，便于在生成的 conf 中原位改写
+const authBlockBegin = "# webui-managed-auth-begin"
+const authBlockEnd = "# webui-managed-auth-end"
+
+// authPluginBlock 生成认证配置块（mosquitto 2.1 起 password_file/acl_file 选项
+// 已废弃、3.0 将移除，改用官方 mosquitto_password_file / mosquitto_acl_file 插件）。
+// 块置于首个 listener 之前，对全部监听器生效，与旧全局 password_file 行为一致。
+func authPluginBlock(enabled bool) string {
+	if !enabled || WebuiPluginDir == "" {
+		return ""
+	}
+	pwPlugin := filepath.Join(WebuiPluginDir, "mosquitto_password_file.so")
+	if _, err := os.Stat(pwPlugin); err != nil {
+		log.Printf("警告: 未找到密码认证插件 %s，MQTT 认证无法启用", pwPlugin)
+		return ""
+	}
+	lines := []string{
+		authBlockBegin,
+		"plugin " + pwPlugin,
+		"plugin_opt_password_file " + PasswdFile,
+	}
+	aclPlugin := filepath.Join(WebuiPluginDir, "mosquitto_acl_file.so")
+	if aclHasRules() {
+		if _, err := os.Stat(aclPlugin); err == nil {
+			lines = append(lines, "plugin "+aclPlugin, "plugin_opt_acl_file "+ACLFile)
+		} else {
+			log.Printf("警告: 未找到 ACL 插件 %s，ACL 规则未生效", aclPlugin)
+		}
+	}
+	lines = append(lines, authBlockEnd)
+	return strings.Join(lines, "\n") + "\n"
+}
+
+// rebuildConfAuth 重写 conf 中的认证段：剥离标记块、历史废弃选项与本插件行，
+// 在首个 listener 之前重建认证块，并为每个 listener 补 allow_anonymous。
+func rebuildConfAuth(confFile string, enabled bool) error {
 	data, err := os.ReadFile(confFile)
 	if err != nil {
-		return map[string]interface{}{"success": false, "message": "读取配置失败: " + err.Error()}
+		return err
 	}
-
-	lines := strings.Split(string(data), "\n")
-	base := make([]string, 0, len(lines))
-	for _, line := range lines {
-		trimmed := strings.TrimSpace(line)
-		// 跳过原有的 allow_anonymous 与 password_file，稍后按开关重写
-		if strings.HasPrefix(trimmed, "allow_anonymous ") || strings.HasPrefix(trimmed, "password_file ") {
+	base := make([]string, 0, len(strings.Split(string(data), "\n")))
+	inBlock := false
+	for _, line := range strings.Split(string(data), "\n") {
+		t := strings.TrimSpace(line)
+		if t == authBlockBegin {
+			inBlock = true
+			continue
+		}
+		if t == authBlockEnd {
+			inBlock = false
+			continue
+		}
+		if inBlock {
+			continue
+		}
+		// 剥离历史写法与新插件行（conf 由 WebUI 全托管，插件行均为本程序生成）
+		if strings.HasPrefix(t, "allow_anonymous ") ||
+			strings.HasPrefix(t, "password_file ") ||
+			strings.HasPrefix(t, "acl_file ") ||
+			strings.HasPrefix(t, "plugin ") ||
+			strings.HasPrefix(t, "plugin_opt_") {
 			continue
 		}
 		base = append(base, line)
@@ -846,33 +899,81 @@ func setMqttAuth(enabled bool) map[string]interface{} {
 	if enabled {
 		anonValue = "false"
 	}
-	// 在每个 listener 段落补 allow_anonymous，并在首个监听后加 password_file
-	out := make([]string, 0, len(base)+6)
-	pwAdded := false
+	out := make([]string, 0, len(base)+8)
+	authInserted := false
 	for _, line := range base {
-		out = append(out, line)
-		if strings.HasPrefix(strings.TrimSpace(line), "listener ") {
-			out = append(out, "allow_anonymous "+anonValue)
-			if enabled && !pwAdded {
-				out = append(out, "password_file "+PasswdFile)
-				pwAdded = true
-			}
+		t := strings.TrimSpace(line)
+		if !authInserted && strings.HasPrefix(t, "listener ") {
+			out = append(out, strings.TrimRight(authPluginBlock(enabled), "\n"))
+			authInserted = true
 		}
+		out = append(out, line)
+		if strings.HasPrefix(t, "listener ") {
+			out = append(out, "allow_anonymous "+anonValue)
+		}
+	}
+	if !authInserted {
+		out = append(out, strings.TrimRight(authPluginBlock(enabled), "\n"))
 	}
 
 	newConf := strings.Join(out, "\n")
+	newConf = strings.ReplaceAll(newConf, "\n\n\n", "\n\n")
 	if !strings.HasSuffix(newConf, "\n") {
 		newConf += "\n"
 	}
-	if err := os.WriteFile(confFile, []byte(newConf), 0644); err != nil {
-		return map[string]interface{}{"success": false, "message": "保存配置失败: " + err.Error()}
+	return os.WriteFile(confFile, []byte(newConf), 0644)
+}
+
+// 内部 MQTT 账号：后端订阅器/探针客户端在开启认证后需以该账号连接 broker
+const internalMQTTUser = "mosquitto-webui-backend"
+
+// internalMQTTPass 读取或生成内部 MQTT 账号密码（明文仅存于本机数据库 settings 表）
+func internalMQTTPass() string {
+	var v string
+	if err := db.QueryRow("SELECT value FROM settings WHERE key='internal_mqtt_pass'").Scan(&v); err == nil && v != "" {
+		return v
 	}
-	// 开启认证前确保密码文件存在且对 mosquitto(nobody) 可读，否则 reload 会失败
+	b := make([]byte, 24)
+	rand.Read(b)
+	pass := hex.EncodeToString(b)
+	db.Exec("INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES ('internal_mqtt_pass', ?, datetime('now'))", pass)
+	return pass
+}
+
+// ensureInternalMQTTUser 开启认证时在密码文件中确保内部账号存在，关闭时移除。
+// 密码文件修改需配合 SIGHUP/reload 才对 broker 生效。
+func ensureInternalMQTTUser(enabled bool) {
+	if PasswdFile == "" {
+		return
+	}
+	if enabled {
+		runCmd("mosquitto_passwd", "-b", PasswdFile, internalMQTTUser, internalMQTTPass())
+	} else {
+		runCmd("mosquitto_passwd", "-D", PasswdFile, internalMQTTUser)
+	}
+}
+
+// applyMQTTSubCredentials 开启 MQTT 认证时为后端客户端附加内部账号凭证
+func applyMQTTSubCredentials(opts *paho.ClientOptions) {
+	if mqttAuthEnabled() {
+		opts.SetUsername(internalMQTTUser)
+		opts.SetPassword(internalMQTTPass())
+	}
+}
+
+func setMqttAuth(enabled bool) map[string]interface{} {
+	confFile := filepath.Join(mosqRunDir, "mosquitto.conf")
+	// 开启认证前确保密码文件存在且对 mosquitto(nobody) 可读，否则插件加载会失败
 	if enabled {
 		if _, err := os.Stat(PasswdFile); os.IsNotExist(err) {
 			os.WriteFile(PasswdFile, []byte(""), 0644)
 		}
 		os.Chmod(PasswdFile, 0644)
+		// 确保后端内部账号存在（订阅器/探针客户端需要凭证才能连上 broker）
+		ensureInternalMQTTUser(true)
+	}
+	if err := rebuildConfAuth(confFile, enabled); err != nil {
+		return map[string]interface{}{"success": false, "message": "保存配置失败: " + err.Error()}
 	}
 
 	value := "false"
@@ -883,14 +984,27 @@ func setMqttAuth(enabled bool) map[string]interface{} {
 		return map[string]interface{}{"success": false, "message": "保存开关失败: " + err.Error()}
 	}
 
+	// 关闭认证时移除内部账号，保持密码文件干净
+	if !enabled {
+		ensureInternalMQTTUser(false)
+	}
+
+	// 认证状态变化后，订阅器凭证随之变化：断开重建，立即以正确凭证重连
+	if mqttClient != nil {
+		mqttClient.Disconnect(250)
+		mqttClient = nil
+	}
+	startMQTTSubscriber()
+
 	msg := "MQTT 认证已关闭，允许匿名连接"
 	if enabled {
 		msg = "MQTT 认证已开启，客户端需使用设备账号连接"
 	}
-	// 优先热重载；broker 未运行（如之前因权限崩溃）则自动拉起。
-	reload := reloadMosquitto()
-	applyMsg := fmt.Sprintf("%v", reload["message"])
-	if reload["success"] != true {
+	// password-file/acl-file 插件在 SIGHUP 时不重读密码/ACL 文件，
+	// 必须重启 broker 才能让认证与 ACL 生效；重启失败则尝试拉起。
+	restarted := restartMosquitto()
+	applyMsg := fmt.Sprintf("%v", restarted["message"])
+	if restarted["success"] != true {
 		started := startMosquitto()
 		applyMsg = fmt.Sprintf("%v", started["message"])
 	}
@@ -1965,6 +2079,20 @@ func handleGet(w http.ResponseWriter, r *http.Request) {
 
 		writeJSON(w, getAlerts(), 200)
 
+	case "/api/mqtt/messages":
+
+		msgs := getMQTTMessages()
+		if filter := r.URL.Query().Get("topic"); filter != "" {
+			filtered := make([]mqttMessage, 0)
+			for _, m := range msgs {
+				if topicMatch(filter, m.Topic) {
+					filtered = append(filtered, m)
+				}
+			}
+			msgs = filtered
+		}
+		writeJSON(w, map[string]interface{}{"success": true, "messages": msgs}, 200)
+
 	default:
 
 		if handleExtraGet(w, r, path) {
@@ -2085,6 +2213,14 @@ func handlePost(w http.ResponseWriter, r *http.Request) {
 		enabled, _ := data["enabled"].(bool)
 
 		writeJSON(w, setMqttAuth(enabled), 200)
+
+	case "/api/mqtt/publish":
+
+		topic, _ := data["topic"].(string)
+		payload, _ := data["payload"].(string)
+		qos := int(data["qos"].(float64))
+		retain, _ := data["retain"].(bool)
+		writeJSON(w, publishMQTTMessage(topic, payload, byte(qos), retain), 200)
 
 	case "/api/bridges":
 
@@ -2305,6 +2441,9 @@ func startMQTTSubscriber() {
 
 	opts.SetClientID("mosquitto-webui-backend")
 
+	// 认证开启时以内部账号连接，避免 broker 开启认证后订阅器被拒
+	applyMQTTSubCredentials(opts)
+
 	opts.SetAutoReconnect(true)
 
 	opts.SetConnectRetry(true)
@@ -2433,13 +2572,22 @@ func bootstrapMosquitto() {
 	}
 
 	// 写 mosquitto.conf（遵循 MQTT 认证开关：默认匿名，开启后要求设备账号）
+	// 认证使用官方插件方式（2.1 起 password_file/acl_file 选项已废弃）
 	confFile := filepath.Join(runDir, "mosquitto.conf")
 	authEnabled := mqttAuthEnabled()
 	anonValue := "true"
-	pwLine := ""
 	if authEnabled {
 		anonValue = "false"
-		pwLine = "password_file " + PasswdFile + "\n"
+	}
+	authBlock := authPluginBlock(authEnabled)
+	// 开启认证前确保密码文件存在且对 mosquitto(nobody) 可读
+	if authEnabled {
+		if _, err := os.Stat(PasswdFile); os.IsNotExist(err) {
+			os.WriteFile(PasswdFile, []byte(""), 0644)
+		}
+		os.Chmod(PasswdFile, 0644)
+		// 确保后端内部账号存在（上次运行可能已生成，密码在数据库 settings 中）
+		ensureInternalMQTTUser(true)
 	}
 	// 桥接配置目录：确保存在后由 mosquitto 通过 include_dir 加载，使 /api/bridges 添加的桥接真正生效。
 	// mosquitto 2.x drop 到 nobody，目录需对 nobody 可读（0755）。
@@ -2451,13 +2599,11 @@ func bootstrapMosquitto() {
 	if BridgeConfDir != "" {
 		includeLine = "include_dir " + BridgeConfDir + "\n"
 	}
-	// ACL 文件仅在用户保存了有效内容时启用，空文件不写入以免拒绝匿名客户端
-	aclLine := aclConfigLine()
-
+	// ACL 插件行已并入 authPluginBlock（按 ACL 文件内容决定是否加载）
 	conf := fmt.Sprintf(`pid_file %s
 persistence true
 persistence_location %s
-%s%s%slistener 1883
+%s%slistener 1883
 allow_anonymous %s
 listener 8883
 protocol mqtt
@@ -2471,7 +2617,7 @@ log_dest file %s
 log_dest stdout
 `, filepath.Join(runDir, "data", "mosquitto.pid"),
 		filepath.Join(runDir, "data")+"/",
-		pwLine, includeLine, aclLine, anonValue,
+		authBlock, includeLine, anonValue,
 		certFile, keyFile,
 		anonValue,
 		filepath.Join(runDir, "log")+"/mosquitto.log")
@@ -2639,6 +2785,11 @@ func setupRuntimePaths() {
 	os.MkdirAll(ConfigHistoryDir, 0755)
 	PluginDir = filepath.Join(dataDir, "plugins")
 	os.MkdirAll(PluginDir, 0755)
+
+	// 官方插件目录：exe 同目录 lib/（打包产物携带 mosquitto_password_file 等 .so）
+	if exe, err := os.Executable(); err == nil {
+		WebuiPluginDir = filepath.Join(filepath.Dir(exe), "lib")
+	}
 }
 
 func main() {

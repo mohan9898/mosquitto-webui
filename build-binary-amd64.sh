@@ -56,9 +56,11 @@ cp "${STAGE}/bin/mosquitto_passwd" "${STAGE}/mosquitto_passwd"
 # 它们必须与本机 ld.so 和内核匹配，否则 mosquitto 启动即报
 # "symbol lookup error: ... GLIBC_PRIVATE"。只打包第三方库。
 mkdir -p "${STAGE}/libs"
-ldd "${STAGE}/mosquitto" | grep "=> /" | awk '{print $3}' | while read lib; do
-  base="$(basename "$lib")"
-  case "$base" in
+# 收集 broker + 全部官方插件（persist_sqlite 额外依赖 libsqlite3 等）
+for bin in "${STAGE}/mosquitto" "${STAGE}"/lib/mosquitto_*.so; do
+  ldd "$bin" 2>/dev/null | grep "=> /" | awk '{print $3}'
+done | sort -u | while read lib; do
+  case "$(basename "$lib")" in
     libc.so*|libm.so*|libpthread*|libdl*|librt*|libresolv*|libnsl*|libnss_*|\
     libutil*|libanl*|libcrypt*|libmvec*|ld-linux*|libBrokenLocale*|libmemusage*|libpcprofile*)
       continue ;;
@@ -66,8 +68,12 @@ ldd "${STAGE}/mosquitto" | grep "=> /" | awk '{print $3}' | while read lib; do
   cp -L "$lib" "${STAGE}/libs/" 2>/dev/null || true
 done
 
+# 打包仅保留官方插件本体（动态安全/ACL/密码/SQLite持久化/Sparkplug），
+# 去掉客户端库与 pkgconfig，避免插件页误列出非插件文件
+rm -rf "${STAGE}/lib/pkgconfig" "${STAGE}"/lib/libmosquitto*
+
 # Package as .tar.gz (no launcher.sh - Go backend handles startup)
-tar czf "${WORKSPACE}/mosquitto-webui_amd64.tar.gz" -C "${STAGE}" mosquitto mosquitto_passwd webui/ mosquitto-webui libs/
+tar czf "${WORKSPACE}/mosquitto-webui_amd64.tar.gz" -C "${STAGE}" mosquitto mosquitto_passwd webui/ mosquitto-webui libs/ lib/
 
 # Verify
 echo "=== Verification ==="

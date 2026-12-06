@@ -61,6 +61,7 @@ function toast(msg, type) {
     if (type === 'success') el.style.borderColor = 'var(--success)';
 
     if (type === 'error') el.style.borderColor = 'var(--danger)';
+    if (type === 'warning') el.style.borderColor = '#ffb347';
 
     container.appendChild(el);
 
@@ -94,9 +95,9 @@ const auth = {
 
         const password = document.getElementById('loginPassword').value;
 
-        if (!username) return alert('请输入用户名');
+        if (!username) return toast('请输入用户名', 'warning');
 
-        if (!password) return alert('请输入密码');
+        if (!password) return toast('请输入密码', 'warning');
 
 
 
@@ -126,7 +127,7 @@ const auth = {
 
         } else {
 
-            alert(data.message || '登录失败');
+            toast(data.message || '登录失败', 'error');
 
         }
 
@@ -205,11 +206,11 @@ const auth = {
 
 
 
-        if (!oldPw) return alert('请输入旧密码');
+        if (!oldPw) return toast('请输入旧密码', 'warning');
 
-        if (!newPw) return alert('请输入新密码');
+        if (!newPw) return toast('请输入新密码', 'warning');
 
-        if (newPw !== confirmPw) return alert('两次新密码不一致');
+        if (newPw !== confirmPw) return toast('两次新密码不一致', 'warning');
 
 
 
@@ -233,7 +234,7 @@ const auth = {
 
         if (data.success) {
 
-            alert('密码修改成功！');
+            toast('密码修改成功！', 'success');
 
             this.hideChangePassword();
 
@@ -245,7 +246,7 @@ const auth = {
 
         } else {
 
-            alert(data.message || '修改失败');
+            toast(data.message || '修改失败', 'error');
 
         }
 
@@ -563,6 +564,8 @@ function navigate(page) {
     if (page === 'retain') retain.refresh();
 
     if (page === 'acl') acl.load();
+    topics.stopAutoRefresh();
+    if (page === 'topics') topics.startAutoRefresh();
 
     if (page === 'certs') certs.refresh();
 
@@ -700,11 +703,11 @@ async function saveConfig() {
 
     if (result.success) {
 
-        alert('配置已保存！点击"重载配置"生效。');
+        toast('配置已保存，点击"重载配置"生效', 'success');
 
     } else {
 
-        alert('保存失败: ' + result.message);
+        toast('保存失败: ' + result.message, 'error');
 
     }
 
@@ -718,79 +721,86 @@ const topics = {
 
     subscribed: [],
 
-
+    timer: null,
 
     subscribe() {
-
         const input = document.getElementById('topicInput');
-
         const topic = input.value.trim();
-
-        if (!topic) return alert('请输入主题');
-
-        if (this.subscribed.includes(topic)) return alert('已订阅该主题');
-
-
-
+        if (!topic) return toast('请输入主题', 'warning');
+        if (this.subscribed.includes(topic)) return toast('已订阅该主题', 'warning');
         this.subscribed.push(topic);
-
         this.render();
-
         input.value = '';
-
-
-
-        // 实际 MQTT 订阅由后端处理
-
-        console.log('订阅主题:', topic);
-
+        // 订阅由后端订阅器统一完成（全量 # 订阅），此处登记过滤条件并立即拉取匹配消息
+        this.refreshMessages();
+        toast('已订阅 ' + topic, 'success');
     },
-
-
 
     unsubscribe() {
-
         const input = document.getElementById('topicInput');
-
         const topic = input.value.trim();
-
         const idx = this.subscribed.indexOf(topic);
-
         if (idx > -1) {
-
             this.subscribed.splice(idx, 1);
-
             this.render();
-
+            this.refreshMessages();
+            toast('已取消订阅 ' + topic, 'success');
         }
-
         input.value = '';
-
     },
 
+    refreshMessages() {
+        api.get('/api/mqtt/messages').then(d => {
+            if (!d.success) return;
+            const el = document.getElementById('messageStream');
+            if (!el) return;
+            let msgs = d.messages || [];
+            if (this.subscribed.length > 0) {
+                msgs = msgs.filter(m => this.subscribed.some(f => mqttTopicMatch(f, m.topic)));
+            }
+            if (msgs.length === 0) {
+                el.innerHTML = '<div class="message-empty">暂无匹配消息，等待 broker 推送...</div>';
+                return;
+            }
+            el.innerHTML = msgs.slice(-50).reverse().map(m =>
+                `<div class="message-item"><span class="message-topic">${escapeHtml(m.topic)}</span><span class="message-time">${escapeHtml(m.time)}</span><span class="message-payload">${escapeHtml(m.payload)}</span></div>`
+            ).join('');
+        }).catch(() => {});
+    },
 
+    startAutoRefresh() {
+        this.stopAutoRefresh();
+        this.refreshMessages();
+        this.timer = setInterval(() => this.refreshMessages(), 3000);
+    },
+
+    stopAutoRefresh() {
+        if (this.timer) { clearInterval(this.timer); this.timer = null; }
+    },
 
     render() {
-
         const list = document.getElementById('topicList');
-
         if (this.subscribed.length === 0) {
-
             list.innerHTML = '<div class="topic-item"><span class="topic-name">暂无订阅主题</span></div>';
-
             return;
-
         }
-
         list.innerHTML = this.subscribed.map(t =>
-
             `<div class="topic-item"><span class="topic-name">${escapeHtml(t)}</span></div>`
-
         ).join('');
-
     },
-
 };
+
+// 前端 MQTT 通配符匹配（# 多层，+ 单层），与后端 topicMatch 语义一致
+function mqttTopicMatch(filter, topic) {
+    const f = filter.split('/');
+    const t = topic.split('/');
+    for (let i = 0; i < f.length; i++) {
+        if (f[i] === '#') return true;
+        if (i >= t.length) return false;
+        if (f[i] !== '+' && f[i] !== t[i]) return false;
+    }
+    return t.length === f.length;
+}
 
 
 
@@ -802,44 +812,27 @@ const publish = {
 
 
 
-    send() {
-
+    async send() {
         const topic = document.getElementById('pubTopic').value.trim();
-
         const payload = document.getElementById('pubPayload').value;
-
         const qos = parseInt(document.getElementById('pubQoS').value);
-
         const retain = document.getElementById('pubRetain').checked;
-
-
-
-        if (!topic) return alert('请输入主题');
-
-        if (!payload) return alert('请输入消息内容');
-
-
-
-        // 实际发布由后端处理
-
-        const item = {
-
-            topic, payload, qos, retain,
-
-            time: new Date().toLocaleTimeString(),
-
-        };
-
-        this.history.unshift(item);
-
-        if (this.history.length > 50) this.history.pop();
-
-        this.renderHistory();
-
-
-
-        console.log('发布消息:', { topic, payload, qos, retain });
-
+        if (!topic) return toast('请输入主题', 'warning');
+        if (!payload) return toast('请输入消息内容', 'warning');
+        try {
+            const d = await api.post('/api/mqtt/publish', { topic, payload, qos, retain });
+            if (d.success) {
+                toast('消息已发布到 ' + topic, 'success');
+                const item = { topic, payload, qos, retain, time: new Date().toLocaleTimeString() };
+                this.history.unshift(item);
+                if (this.history.length > 50) this.history.pop();
+                this.renderHistory();
+            } else {
+                toast(d.message || '发布失败', 'error');
+            }
+        } catch (e) {
+            toast('发布失败: ' + e.message, 'error');
+        }
     },
 
 
@@ -1042,11 +1035,11 @@ const users = {
 
 
 
-        if (!name) return alert('请输入用户名');
+        if (!name) return toast('请输入用户名', 'warning');
 
-        if (!pass) return alert('请输入密码');
+        if (!pass) return toast('请输入密码', 'warning');
 
-        if (pass !== confirm) return alert('两次密码不一致');
+        if (pass !== confirm) return toast('两次密码不一致', 'warning');
 
 
 
@@ -1058,7 +1051,7 @@ const users = {
 
         });
 
-        alert(result.message || (result.success ? '添加成功' : '添加失败'));
+        toast(result.success ? '添加成功' : (result.message || '添加失败'), result.success ? 'success' : 'error');
 
         if (result.success) {
 
@@ -1082,7 +1075,7 @@ const users = {
 
         const result = await api.request(`/api/users/${username}`, { method: 'DELETE' });
 
-        alert(result.message || (result.success ? '删除成功' : '删除失败'));
+        toast(result.success ? '删除成功' : (result.message || '删除失败'), result.success ? 'success' : 'error');
 
         if (result.success) this.refresh();
 
@@ -1096,9 +1089,9 @@ const users = {
 
         const pass = document.getElementById('editUserPassword').value;
 
-        if (!name) return alert('请输入用户名');
+        if (!name) return toast('请输入用户名', 'warning');
 
-        if (!pass) return alert('请输入新密码');
+        if (!pass) return toast('请输入新密码', 'warning');
 
 
 
@@ -1110,7 +1103,7 @@ const users = {
 
         });
 
-        alert(result.message || (result.success ? '修改成功' : '修改失败'));
+        toast(result.success ? '修改成功' : (result.message || '修改失败'), result.success ? 'success' : 'error');
 
         if (result.success) {
 
@@ -1178,17 +1171,17 @@ const mqttAuth = {
                 body: JSON.stringify({ enabled: enabled }),
             });
             if (result.success) {
-                alert(result.message || '切换成功');
+                toast(result.message || '切换成功', 'success');
                 if (hint) hint.textContent = enabled ? '已开启：设备连接需使用账号密码' : '已关闭：允许匿名连接';
             } else {
                 if (hint) hint.textContent = '切换失败';
-                alert(result.message || '切换失败');
+                toast(result.message || '切换失败', 'error');
                 const el = document.getElementById('mqttAuthEnabled');
                 if (el) el.checked = !enabled;
             }
         } catch (e) {
             if (hint) hint.textContent = '切换失败';
-            alert('切换失败：' + e.message);
+            toast('切换失败：' + e.message, 'error');
             const el = document.getElementById('mqttAuthEnabled');
             if (el) el.checked = !enabled;
         }
@@ -1291,9 +1284,9 @@ const bridges = {
 
 
 
-        if (!name) return alert('请输入桥接名称');
+        if (!name) return toast('请输入桥接名称', 'warning');
 
-        if (!addr) return alert('请输入远程地址');
+        if (!addr) return toast('请输入远程地址', 'warning');
 
 
 
@@ -1305,7 +1298,7 @@ const bridges = {
 
         });
 
-        alert(result.message || (result.success ? '添加成功' : '添加失败'));
+        toast(result.success ? '添加成功' : (result.message || '添加失败'), result.success ? 'success' : 'error');
 
         if (result.success) {
 
@@ -1331,7 +1324,7 @@ const bridges = {
 
         const result = await api.request(`/api/bridges/${name}`, { method: 'DELETE' });
 
-        alert(result.message || (result.success ? '删除成功' : '删除失败'));
+        toast(result.success ? '删除成功' : (result.message || '删除失败'), result.success ? 'success' : 'error');
 
         if (result.success) this.refresh();
 
@@ -1437,9 +1430,9 @@ const security = {
 
         const perms = document.getElementById('rolePermissions').value.trim();
 
-        if (!name) return alert('请输入角色名称');
+        if (!name) return toast('请输入角色名称', 'warning');
 
-        if (!perms) return alert('请输入权限');
+        if (!perms) return toast('请输入权限', 'warning');
 
 
 
@@ -1451,7 +1444,7 @@ const security = {
 
         });
 
-        alert(result.message || (result.success ? '添加成功' : '添加失败'));
+        toast(result.success ? '添加成功' : (result.message || '添加失败'), result.success ? 'success' : 'error');
 
         if (result.success) {
 
@@ -1473,7 +1466,7 @@ const security = {
 
         const result = await api.request(`/api/security/roles/${name}`, { method: 'DELETE' });
 
-        alert(result.message || (result.success ? '删除成功' : '删除失败'));
+        toast(result.success ? '删除成功' : (result.message || '删除失败'), result.success ? 'success' : 'error');
 
         if (result.success) this.refresh();
 
@@ -1489,9 +1482,9 @@ const security = {
 
         const action = document.getElementById('aclAction').value;
 
-        if (!user) return alert('请输入用户名');
+        if (!user) return toast('请输入用户名', 'warning');
 
-        if (!topic) return alert('请输入主题');
+        if (!topic) return toast('请输入主题', 'warning');
 
 
 
@@ -1503,7 +1496,7 @@ const security = {
 
         });
 
-        alert(result.message || (result.success ? '添加成功' : '添加失败'));
+        toast(result.success ? '添加成功' : (result.message || '添加失败'), result.success ? 'success' : 'error');
 
         if (result.success) {
 
@@ -1549,7 +1542,7 @@ const backup = {
 
         const result = await api.request('/api/backup/config', { method: 'POST' });
 
-        alert(result.message || (result.success ? '配置已备份' : '备份失败'));
+        toast(result.success ? '配置已备份' : (result.message || '备份失败'), result.success ? 'success' : 'error');
 
         if (result.success) this.refresh();
 
@@ -1561,7 +1554,7 @@ const backup = {
 
         const result = await api.request('/api/backup/data', { method: 'POST' });
 
-        alert(result.message || (result.success ? '数据已备份' : '备份失败'));
+        toast(result.success ? '数据已备份' : (result.message || '备份失败'), result.success ? 'success' : 'error');
 
         if (result.success) this.refresh();
 
@@ -1573,7 +1566,7 @@ const backup = {
 
         const result = await api.request('/api/backup/all', { method: 'POST' });
 
-        alert(result.message || (result.success ? '全量备份完成' : '备份失败'));
+        toast(result.success ? '全量备份完成' : (result.message || '备份失败'), result.success ? 'success' : 'error');
 
         if (result.success) this.refresh();
 
@@ -1587,7 +1580,7 @@ const backup = {
 
         const result = await api.request('/api/backup/config/restore', { method: 'POST' });
 
-        alert(result.message || (result.success ? '配置已恢复，请重载' : '恢复失败'));
+        toast(result.success ? '配置已恢复，请重载' : (result.message || '恢复失败'), result.success ? 'success' : 'error');
 
     },
 
@@ -1599,7 +1592,7 @@ const backup = {
 
         const result = await api.request('/api/backup/data/restore', { method: 'POST' });
 
-        alert(result.message || (result.success ? '数据已恢复' : '恢复失败'));
+        toast(result.success ? '数据已恢复' : (result.message || '恢复失败'), result.success ? 'success' : 'error');
 
     },
 
@@ -1611,7 +1604,7 @@ const backup = {
 
         const result = await api.request('/api/backup/all/restore', { method: 'POST' });
 
-        alert(result.message || (result.success ? '全量恢复完成' : '恢复失败'));
+        toast(result.success ? '全量恢复完成' : (result.message || '恢复失败'), result.success ? 'success' : 'error');
 
     },
 
@@ -1685,7 +1678,8 @@ const retain = {
 
         if (!confirm(`删除保留消息: ${topic}?`)) return;
 
-        await api.post(`/api/retain/${topic}`, {});
+        const d = await api.post(`/api/retain/${topic}`, {});
+        toast(d.success ? `已删除保留消息 ${topic}` : (d.message || '删除失败'), d.success ? 'success' : 'error');
 
         this.refresh();
 

@@ -33,6 +33,8 @@ func newProbeClient() paho.Client {
 		SetClientID(fmt.Sprintf("mosquitto-webui-probe-%d", time.Now().UnixNano())).
 		SetAutoReconnect(false).
 		SetConnectTimeout(3 * time.Second)
+	// 认证开启时附加内部账号凭证，否则探针会被 broker 拒绝
+	applyMQTTSubCredentials(opts)
 	return paho.NewClient(opts)
 }
 
@@ -44,23 +46,62 @@ func connectProbe(c paho.Client) error {
 	return token.Error()
 }
 
-// aclConfigLine 仅在用户实际保存了非空 ACL 内容时启用 acl_file，
-// 避免空 ACL 文件导致匿名客户端被全部拒绝（保持默认行为不变）。
-func aclConfigLine() string {
+// publishMQTTMessage 通过一次性客户端把消息发布到本地 broker。
+// 全程带超时，避免 broker 异常时 HTTP 请求挂死。
+func publishMQTTMessage(topic, payload string, qos byte, retain bool) map[string]interface{} {
+	if topic == "" {
+		return map[string]interface{}{"success": false, "message": "主题不能为空"}
+	}
+	c := newProbeClient()
+	if err := connectProbe(c); err != nil {
+		return map[string]interface{}{"success": false, "message": "连接 broker 失败: " + err.Error()}
+	}
+	defer c.Disconnect(250)
+	token := c.Publish(topic, qos, retain, payload)
+	if !token.WaitTimeout(3 * time.Second) {
+		return map[string]interface{}{"success": false, "message": "发布超时"}
+	}
+	if err := token.Error(); err != nil {
+		return map[string]interface{}{"success": false, "message": "发布失败: " + err.Error()}
+	}
+	return map[string]interface{}{"success": true, "message": "消息已发布"}
+}
+
+// topicMatch 按 MQTT 通配符规则匹配主题（# 匹配多层，+ 匹配单层）
+func topicMatch(filter, topic string) bool {
+	f := strings.Split(filter, "/")
+	t := strings.Split(topic, "/")
+	for i, seg := range f {
+		if seg == "#" {
+			return true
+		}
+		if i >= len(t) {
+			return false
+		}
+		if seg != "+" && seg != t[i] {
+			return false
+		}
+	}
+	return len(t) == len(f)
+}
+
+// aclHasRules 检查 ACL 文件是否包含有效规则（非空、非注释行）。
+// 空文件不启用 ACL 插件，避免匿名客户端被全部拒绝（保持默认行为不变）。
+func aclHasRules() bool {
 	if ACLFile == "" || !fileExists(ACLFile) {
-		return ""
+		return false
 	}
 	data, err := os.ReadFile(ACLFile)
 	if err != nil {
-		return ""
+		return false
 	}
 	for _, line := range strings.Split(string(data), "\n") {
 		t := strings.TrimSpace(line)
 		if t != "" && !strings.HasPrefix(t, "#") {
-			return "acl_file " + ACLFile + "\n"
+			return true
 		}
 	}
-	return ""
+	return false
 }
 
 func activeConfFile() string {
@@ -255,24 +296,9 @@ func saveACL(content string) map[string]interface{} {
 	if err := os.WriteFile(ACLFile, []byte(content), 0644); err != nil {
 		return map[string]interface{}{"success": false, "message": err.Error()}
 	}
-	// acl_file 由 bootstrap 按文件内容决定是否启用，这里重建 conf 使其即时生效
-	confFile := activeConfFile()
-	snapshotConfig(confFile)
-	if conf, err := os.ReadFile(confFile); err == nil {
-		lines := []string{}
-		for _, line := range strings.Split(string(conf), "\n") {
-			if strings.HasPrefix(strings.TrimSpace(line), "acl_file ") {
-				continue
-			}
-			lines = append(lines, line)
-		}
-		newConf := strings.Join(lines, "\n")
-		if acl := aclConfigLine(); acl != "" {
-			newConf = strings.TrimRight(newConf, "\n") + "\n" + acl
-		}
-		os.WriteFile(confFile, []byte(newConf), 0644)
-	}
-	return map[string]interface{}{"success": true, "message": "ACL 已保存，配置已重载"}
+	// ACL 插件行由 rebuildConfAuth 统一重建（含认证块与 allow_anonymous），随后热重载
+	setMqttAuth(mqttAuthEnabled())
+	return map[string]interface{}{"success": true, "message": "ACL 已保存，broker 已重启生效"}
 }
 
 // ============ TLS 证书 ============
@@ -411,6 +437,12 @@ func rollbackConfig(id string) map[string]interface{} {
 
 func getPlugins() map[string]interface{} {
 	dirs := []string{}
+	if WebuiPluginDir != "" {
+		// 打包产物的官方插件目录（exe 同目录 lib/）
+		if _, err := os.Stat(WebuiPluginDir); err == nil {
+			dirs = append(dirs, WebuiPluginDir)
+		}
+	}
 	if PluginDir != "" {
 		dirs = append(dirs, PluginDir)
 	}

@@ -7,7 +7,7 @@
 set -e
 
 VERSION="2.1.4"
-WEBUI_VERSION="1.2.1"
+WEBUI_VERSION="1.2.2"
 BUILD_DIR="/tmp/mosquitto-deb"
 PKG_NAME="mosquitto-webui"
 PKG_VERSION="${VERSION}-${WEBUI_VERSION}"
@@ -39,6 +39,21 @@ if [ -z "$MOSQ_SRC" ]; then
 fi
 cp "$MOSQ_SRC" "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/opt/mosquitto/mosquitto"
 chmod 755 "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/opt/mosquitto/mosquitto"
+
+# 1b. 官方插件（动态安全/ACL/密码文件/SQLite持久化/Sparkplug）+ 第三方动态库
+# 插件式认证（2.1 起替代废弃的 password_file/acl_file 选项）依赖这两个目录
+echo "[1b/7] 复制官方插件与动态库..."
+if [ -d /tmp/mosquitto-bin/stage/lib ]; then
+  mkdir -p "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/opt/mosquitto/lib"
+  cp /tmp/mosquitto-bin/stage/lib/mosquitto_*.so \
+     "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/opt/mosquitto/lib/"
+else
+  echo "警告: 未找到插件目录 stage/lib，插件式认证将不可用" >&2
+fi
+if [ -d /tmp/mosquitto-bin/stage/libs ]; then
+  cp -r /tmp/mosquitto-bin/stage/libs \
+     "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/opt/mosquitto/libs"
+fi
 
 # 2. 复制 Go 后端二进制 + mosquitto_passwd（同目录，用户管理依赖同目录解析）
 echo "[2/7] 复制 Go 后端二进制..."
