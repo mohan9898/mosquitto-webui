@@ -52,8 +52,17 @@ cp "${STAGE}/sbin/mosquitto" "${STAGE}/mosquitto"
 cp "${STAGE}/bin/mosquitto_passwd" "${STAGE}/mosquitto_passwd"
 
 # Bundle shared libraries that mosquitto depends on
+# 注意：glibc 核心库（libc/libm/ld-linux 等）绝不能打包分发——
+# 它们必须与本机 ld.so 和内核匹配，否则 mosquitto 启动即报
+# "symbol lookup error: ... GLIBC_PRIVATE"。只打包第三方库。
 mkdir -p "${STAGE}/libs"
 ldd "${STAGE}/mosquitto" | grep "=> /" | awk '{print $3}' | while read lib; do
+  base="$(basename "$lib")"
+  case "$base" in
+    libc.so*|libm.so*|libpthread*|libdl*|librt*|libresolv*|libnsl*|libnss_*|\
+    libutil*|libanl*|libcrypt*|libmvec*|ld-linux*|libBrokenLocale*|libmemusage*|libpcprofile*)
+      continue ;;
+  esac
   cp -L "$lib" "${STAGE}/libs/" 2>/dev/null || true
 done
 

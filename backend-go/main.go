@@ -2477,9 +2477,25 @@ log_dest stdout
 		filepath.Join(runDir, "log")+"/mosquitto.log")
 	os.WriteFile(confFile, []byte(conf), 0644)
 
-	// 设置动态库路径（打包的 libs/ 目录）
+	// 设置动态库路径（打包的 libs/ 目录，仅含 libssl/libcrypto/libcjson 等第三方库）
+	// 自愈：旧版打包误将构建机 glibc 核心库（libc/libm/ld-linux 等）打入 libs/，
+	// 在 glibc 版本不同的机器上会导致 "symbol lookup error: GLIBC_PRIVATE"，
+	// mosquitto 启动即崩。glibc 必须使用系统自带版本，启动前清除旧包残留。
 	libDir := filepath.Join(baseDir, "libs")
 	if _, err := os.Stat(libDir); err == nil {
+		glibcPatterns := []string{
+			"libc.so.*", "libm.so.*", "libpthread*", "libdl.so.*", "librt.so.*",
+			"libresolv.so.*", "libnsl.so.*", "libnss_*", "libutil.so.*",
+			"libanl.so.*", "libcrypt.so.*", "libmvec.so.*", "ld-linux*",
+		}
+		for _, pat := range glibcPatterns {
+			matches, _ := filepath.Glob(filepath.Join(libDir, pat))
+			for _, m := range matches {
+				if err := os.Remove(m); err == nil {
+					log.Printf("已移除误打包的系统库 %s（glibc 核心库不可分发，mosquitto 将使用系统版本）", filepath.Base(m))
+				}
+			}
+		}
 		os.Setenv("LD_LIBRARY_PATH", libDir+":"+os.Getenv("LD_LIBRARY_PATH"))
 	}
 
