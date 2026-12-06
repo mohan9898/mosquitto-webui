@@ -1307,6 +1307,40 @@ h3 {
     transform: translateX(22px);
 }
 
+/* ============ SVG 图标（替代 emoji，不依赖系统字体） ============ */
+.icon {
+    width: 1.15em;
+    height: 1.15em;
+    display: inline-block;
+    vertical-align: -0.18em;
+    flex-shrink: 0;
+    overflow: visible;
+}
+
+.nav-icon .icon {
+    width: 20px;
+    height: 20px;
+    vertical-align: 0;
+}
+
+.login-icon .icon {
+    width: 48px;
+    height: 48px;
+    vertical-align: 0;
+}
+
+.logo-icon .icon {
+    width: 24px;
+    height: 24px;
+    vertical-align: 0;
+}
+
+.stat-value .icon {
+    width: 1em;
+    height: 1em;
+    vertical-align: -0.12em;
+}
+
 /* ============ 外观设置 ============ */
 .theme-swatches {
     display: flex;

@@ -158,7 +158,7 @@ const auth = {
 
         document.getElementById('mainApp').style.display = 'flex';
 
-        document.getElementById('currentUser').textContent = '👤 ' + this.username;
+        document.getElementById('currentUser').innerHTML = iconSvg('user') + '<span>' + escapeHtml(this.username) + '</span>';
 
         loadDashboard();
 
@@ -270,6 +270,81 @@ const auth = {
 };
 
 
+
+// ============ SVG 图标库 ============
+// 内联 SVG（stroke 风格），不依赖系统 emoji 字体；currentColor 继承主题色
+// 静态节点用 <i data-icon="name">，动态渲染由 MutationObserver 自动填充
+
+const ICONS = {
+    dashboard: '<rect x="3" y="3" width="8" height="8" rx="1.2"/><rect x="13" y="3" width="8" height="5" rx="1.2"/><rect x="13" y="10" width="8" height="11" rx="1.2"/><rect x="3" y="13" width="8" height="8" rx="1.2"/>',
+    config: '<circle cx="12" cy="12" r="3.4"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.4 5.4l1.7 1.7M16.9 16.9l1.7 1.7M18.6 5.4l-1.7 1.7M7.1 16.9l-1.7 1.7"/>',
+    antenna: '<path d="M12 10.5V21"/><circle cx="12" cy="8" r="2"/><path d="M7.8 4.8a6.5 6.5 0 0 0 0 8.4M16.2 4.8a6.5 6.5 0 0 1 0 8.4"/>',
+    send: '<path d="M21 3L3 10.5l7 3 3 7L21 3z"/><path d="M10 13.5L21 3"/>',
+    plug: '<path d="M9 3v5M15 3v5"/><path d="M6.5 8h11v3a5.5 5.5 0 0 1-11 0V8z"/><path d="M12 16.5V21"/>',
+    monitor: '<rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M9 20h6M12 16v4"/>',
+    clipboard: '<rect x="5" y="4" width="14" height="17" rx="1.5"/><path d="M9 2.5h6v3H9z"/><path d="M8.5 10h7M8.5 13.5h7M8.5 17h4"/>',
+    chart: '<path d="M5 20v-8M11 20V6M17 20v-5"/><path d="M3 20h18"/>',
+    user: '<circle cx="12" cy="8" r="4"/><path d="M4.5 21c1-4 4-6 7.5-6s6.5 2 7.5 6"/>',
+    link: '<path d="M9.5 14.5l5-5"/><path d="M7.5 12l-2.3 2.3a3.5 3.5 0 0 0 5 5L12.5 17"/><path d="M16.5 12l2.3-2.3a3.5 3.5 0 0 0-5-5L11.5 7"/>',
+    bridge: '<circle cx="6" cy="5" r="2.2"/><circle cx="6" cy="19" r="2.2"/><circle cx="18" cy="12" r="2.2"/><path d="M6 7.2v9.6M8 12h7.8"/>',
+    lock: '<rect x="5" y="11" width="14" height="10" rx="1.5"/><path d="M8 11V7.5a4 4 0 0 1 8 0V11"/><path d="M12 14.5v3"/>',
+    save: '<path d="M5 3h11l5 5v13H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M8 3v5h7V3"/><rect x="7.5" y="13" width="9" height="6"/>',
+    pin: '<path d="M6 3h12v18l-6-4.5L6 21V3z"/>',
+    shield: '<path d="M12 2.5l8 3.5v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6l8-3.5z"/>',
+    cert: '<rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M7 8.5h7M7 11.5h4"/><path d="M8 16v5l2.5-2 2.5 2v-5"/>',
+    note: '<path d="M4 4a1.5 1.5 0 0 1 1.5-1.5h13A1.5 1.5 0 0 1 20 4v16a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 20V4z"/><path d="M8 8.5h8M8 12h8M8 15.5h5"/>',
+    tree: '<path d="M7 6h14M7 12h14M7 18h14"/><circle cx="3.5" cy="6" r="1.3"/><circle cx="3.5" cy="12" r="1.3"/><circle cx="3.5" cy="18" r="1.3"/>',
+    grid: '<rect x="4" y="4" width="7" height="7" rx="1"/><rect x="13" y="4" width="7" height="7" rx="1"/><rect x="4" y="13" width="7" height="7" rx="1"/><rect x="13" y="13" width="7" height="7" rx="1"/>',
+    building: '<rect x="4" y="3" width="16" height="18" rx="1.5"/><path d="M9 7h2M13 7h2M9 11h2M13 11h2M9 15h2M13 15h2"/><path d="M10 21v-3h4v3"/>',
+    bell: '<path d="M18 9a6 6 0 1 0-12 0c0 6-2.5 7-2.5 7h17S18 15 18 9z"/><path d="M10 19.5a2.2 2.2 0 0 0 4 0"/>',
+    folder: '<path d="M3 6a1.5 1.5 0 0 1 1.5-1.5h5L12 7h7.5A1.5 1.5 0 0 1 21 8.5V18a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18V6z"/>',
+    palette: '<circle cx="12" cy="12" r="8.5"/><circle cx="9" cy="10" r="1.1" fill="currentColor" stroke="none"/><circle cx="14" cy="8.5" r="1.1" fill="currentColor" stroke="none"/><circle cx="15.5" cy="12.5" r="1.1" fill="currentColor" stroke="none"/>',
+    refresh: '<path d="M20.5 3v6h-6"/><path d="M3.5 21v-6h6"/><path d="M20 9a8.3 8.3 0 0 0-14.5-4L3.5 7"/><path d="M4 15a8.3 8.3 0 0 0 14.5 4l2-2"/>',
+    rotate: '<path d="M21 12a9 9 0 1 1-9-9c2.5 0 4.8 1 6.5 2.6L21 8"/><path d="M21 2v6h-6"/>',
+    stop: '<rect x="6" y="6" width="12" height="12" rx="1.5"/>',
+    play: '<path d="M7 4.5l13 7.5-13 7.5V4.5z"/>',
+    x: '<path d="M6 6l12 12M18 6L6 18"/>',
+    'x-circle': '<circle cx="12" cy="12" r="9"/><path d="M9 9l6 6M15 9l-6 6"/>',
+    'check-circle': '<circle cx="12" cy="12" r="9"/><path d="M8.5 12.5l2.5 2.5 4.5-5"/>',
+    trash: '<path d="M4 7h16M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13"/><path d="M10 11v5M14 11v5"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>',
+    key: '<circle cx="8" cy="15.5" r="4.5"/><path d="M11.2 12.3L20 3.5M16 7.5l3 3M13.5 10l2 2"/>',
+    logout: '<path d="M9 4H5.5A1.5 1.5 0 0 0 4 5.5v13A1.5 1.5 0 0 0 5.5 20H9"/><path d="M14 16l4-4-4-4M18 12H8"/>',
+    download: '<path d="M12 3v11M7.5 10.5L12 15l4.5-4.5"/><path d="M4 20h16"/>',
+    upload: '<path d="M12 15V4M7.5 8.5L12 4l4.5 4.5"/><path d="M4 20h16"/>',
+    moon: '<path d="M20 13.5A8.5 8.5 0 1 1 10.5 4 7 7 0 0 0 20 13.5z"/>',
+    contrast: '<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor" stroke="none"/>',
+    sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M4.8 4.8l1.4 1.4M17.8 17.8l1.4 1.4M19.2 4.8l-1.4 1.4M6.2 17.8l-1.4 1.4"/>',
+    rewind: '<path d="M19 5.5v13L9 12l10-5.5z"/><rect x="4" y="5.5" width="2.5" height="13" rx="0.8"/>',
+    archive: '<rect x="3" y="4" width="18" height="4.5" rx="1"/><path d="M5 8.5V19a1.5 1.5 0 0 0 1.5 1.5h11A1.5 1.5 0 0 0 19 19V8.5"/><path d="M10 12.5h4"/>',
+    dot: '<circle cx="12" cy="12" r="3.5" fill="currentColor" stroke="none"/>',
+};
+
+function iconSvg(name) {
+    const body = ICONS[name] || ICONS.dot;
+    return '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" ' +
+        'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + body + '</svg>';
+}
+
+function fillIcon(el) {
+    el.innerHTML = iconSvg(el.dataset.icon);
+    el.removeAttribute('data-icon'); // 防止 observer 重复处理
+}
+
+function hydrateIcons() {
+    document.querySelectorAll('[data-icon]').forEach(fillIcon);
+}
+
+// 动态渲染（表格/列表/状态徽标）插入的 data-icon 自动填充
+const iconObserver = new MutationObserver(muts => {
+    for (const m of muts) {
+        for (const n of m.addedNodes) {
+            if (n.nodeType !== 1) continue;
+            if (n.matches && n.matches('[data-icon]')) fillIcon(n);
+            if (n.querySelectorAll) n.querySelectorAll('[data-icon]').forEach(fillIcon);
+        }
+    }
+});
 
 // ============ API 封装 ============
 
@@ -567,7 +642,7 @@ async function loadDashboard() {
 
         text.textContent = '运行中';
 
-        document.getElementById('dashStatus').textContent = '✅ 运行中';
+        document.getElementById('dashStatus').innerHTML = iconSvg('check-circle') + '<span> 运行中</span>';
 
         document.getElementById('dashUptime').textContent = `运行时间: ${status.uptime || 'unknown'}`;
 
@@ -577,7 +652,7 @@ async function loadDashboard() {
 
         text.textContent = '已停止';
 
-        document.getElementById('dashStatus').textContent = '❌ 已停止';
+        document.getElementById('dashStatus').innerHTML = iconSvg('x-circle') + '<span> 已停止</span>';
 
         document.getElementById('dashUptime').textContent = '服务未运行';
 
@@ -1067,7 +1142,7 @@ const users = {
 
                 <td><strong>${escapeHtml(u.username)}</strong></td>
 
-                <td><button class="btn btn-sm btn-danger" onclick="users.delete('${escapeHtml(u.username)}')">🗑️ 删除</button></td>
+                <td><button class="btn btn-sm btn-danger" onclick="users.delete('${escapeHtml(u.username)}')"><i class="icon" data-icon="trash"></i>删除</button></td>
 
             </tr>
 
@@ -1288,7 +1363,7 @@ const bridges = {
 
                 <td><span class="status-dot ${b.status === 'up' ? 'running' : 'stopped'}"></span> ${escapeHtml(b.status || '-')}</td>
 
-                <td><button class="btn btn-sm btn-danger" onclick="bridges.delete('${escapeHtml(b.name)}')">🗑️ 删除</button></td>
+                <td><button class="btn btn-sm btn-danger" onclick="bridges.delete('${escapeHtml(b.name)}')"><i class="icon" data-icon="trash"></i>删除</button></td>
 
             </tr>
 
@@ -1310,7 +1385,7 @@ const security = {
 
         if (data.success) {
 
-            document.getElementById('secEnabled').textContent = data.enabled ? '✅ 已启用' : '❌ 未启用';
+            document.getElementById('secEnabled').innerHTML = data.enabled ? iconSvg('check-circle') + '<span> 已启用</span>' : iconSvg('x-circle') + '<span> 未启用</span>';
 
             document.getElementById('secRoles').textContent = data.roles || '--';
 
@@ -1342,7 +1417,7 @@ const security = {
 
                         <td><code>${escapeHtml((r.permissions||[]).join(', '))}</code></td>
 
-                        <td><button class="btn btn-sm btn-danger" onclick="security.deleteRole('${escapeHtml(r.name)}')">🗑️ 删除</button></td>
+                        <td><button class="btn btn-sm btn-danger" onclick="security.deleteRole('${escapeHtml(r.name)}')"><i class="icon" data-icon="trash"></i>删除</button></td>
 
                     </tr>
 
@@ -1564,7 +1639,7 @@ const backup = {
 
                 <td>${(b.size / 1024).toFixed(1)} KB</td>
 
-                <td><button class="btn btn-sm btn-secondary" onclick="backup.download('${b.id}')">⬇️ 下载</button></td>
+                <td><button class="btn btn-sm btn-secondary" onclick="backup.download('${b.id}')"><i class="icon" data-icon="download"></i>下载</button></td>
 
             </tr>
 
@@ -1598,7 +1673,7 @@ const retain = {
 
             if (d.success && d.messages && d.messages.length) {
 
-                tbody.innerHTML = d.messages.map(m => `<tr><td>${escapeHtml(m)}</td><td><button class="btn btn-sm btn-danger" onclick="retain.delete('${escapeHtml(m)}')">🗑️ 删除</button></td></tr>`).join('');
+                tbody.innerHTML = d.messages.map(m => `<tr><td>${escapeHtml(m)}</td><td><button class="btn btn-sm btn-danger" onclick="retain.delete('${escapeHtml(m)}')"><i class="icon" data-icon="trash"></i>删除</button></td></tr>`).join('');
 
             } else { tbody.innerHTML = '<tr><td colspan="2" class="empty">暂无保留消息</td></tr>'; }
 
@@ -1754,7 +1829,7 @@ const configHistory = {
 
             if (d.success && d.history && d.history.length) {
 
-                tbody.innerHTML = d.history.map(h => `<tr><td>v${h.id}</td><td>${h.time}</td><td><button class="btn btn-sm btn-warning" onclick="configHistory.rollback('${h.id}')">⏮️ 回滚</button></td></tr>`).join('');
+                tbody.innerHTML = d.history.map(h => `<tr><td>v${h.id}</td><td>${h.time}</td><td><button class="btn btn-sm btn-warning" onclick="configHistory.rollback('${h.id}')"><i class="icon" data-icon="rewind"></i>回滚</button></td></tr>`).join('');
 
             } else { tbody.innerHTML = '<tr><td colspan="3" class="empty">暂无历史记录</td></tr>'; }
 
@@ -2141,6 +2216,10 @@ const theme = {
 // ============ 初始化 ============
 
 window.addEventListener('DOMContentLoaded', () => {
+
+    hydrateIcons();
+
+    iconObserver.observe(document.body, { childList: true, subtree: true });
 
     theme.init();
 

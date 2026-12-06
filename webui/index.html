@@ -11,7 +11,7 @@
     <div class="login-page" id="loginPage">
         <div class="login-card">
             <div class="login-header">
-                <span class="login-icon">📡</span>
+                <span class="login-icon" data-icon="antenna"></span>
                 <h2>Mosquitto MQTT 控制台</h2>
                 <p class="login-subtitle">请登录以继续</p>
             </div>
@@ -24,11 +24,11 @@
                     <label>密码</label>
                     <input type="password" id="loginPassword" placeholder="输入密码" autocomplete="current-password" />
                 </div>
-                <button class="btn btn-primary btn-block" onclick="auth.login()">🔐 登录</button>
+                <button class="btn btn-primary btn-block" onclick="auth.login()"><i class="icon" data-icon="lock"></i>登录</button>
                 <div class="login-hint">默认账号: admin / admin123 (首次登录后请修改密码)</div>
             </div>
             <div class="login-footer">
-                <button class="btn btn-sm btn-secondary" onclick="auth.showChangePassword()">🔑 修改密码</button>
+                <button class="btn btn-sm btn-secondary" onclick="auth.showChangePassword()"><i class="icon" data-icon="key"></i>修改密码</button>
             </div>
         </div>
     </div>
@@ -38,7 +38,7 @@
         <div class="modal-card">
             <div class="modal-header">
                 <h3>修改密码</h3>
-                <button class="btn btn-sm" onclick="auth.hideChangePassword()">✕</button>
+                <button class="btn btn-sm" onclick="auth.hideChangePassword()"><i class="icon" data-icon="x"></i></button>
             </div>
             <div class="modal-body">
                 <div class="form-group">
@@ -53,7 +53,7 @@
                     <label>确认新密码</label>
                     <input type="password" id="newPasswordConfirm" placeholder="再次输入新密码" />
                 </div>
-                <button class="btn btn-primary btn-block" onclick="auth.changePassword()">💾 修改密码</button>
+                <button class="btn btn-primary btn-block" onclick="auth.changePassword()"><i class="icon" data-icon="save"></i>修改密码</button>
             </div>
         </div>
     </div>
@@ -62,81 +62,81 @@
         <!-- 侧边栏 -->
         <aside class="sidebar">
             <div class="logo">
-                <span class="logo-icon">📡</span>
+                <span class="logo-icon" data-icon="antenna"></span>
                 <span class="logo-text">Mosquitto 控制台</span>
             </div>
             <nav class="nav">
                 <a href="#" class="nav-item active" data-page="dashboard">
-                    <span class="nav-icon">📊</span> 仪表盘
+                    <span class="nav-icon" data-icon="dashboard"></span> 仪表盘
                 </a>
                 <a href="#" class="nav-item" data-page="config">
-                    <span class="nav-icon">⚙️</span> 配置管理
+                    <span class="nav-icon" data-icon="config"></span> 配置管理
                 </a>
                 <a href="#" class="nav-item" data-page="topics">
-                    <span class="nav-icon">📡</span> 主题监控
+                    <span class="nav-icon" data-icon="antenna"></span> 主题监控
                 </a>
                 <a href="#" class="nav-item" data-page="publish">
-                    <span class="nav-icon">📤</span> 消息发布
+                    <span class="nav-icon" data-icon="send"></span> 消息发布
                 </a>
                 <a href="#" class="nav-item" data-page="listeners">
-                    <span class="nav-icon">🔌</span> 监听端口
+                    <span class="nav-icon" data-icon="plug"></span> 监听端口
                 </a>
                 <a href="#" class="nav-item" data-page="system">
-                    <span class="nav-icon">🖥️</span> 系统控制
+                    <span class="nav-icon" data-icon="monitor"></span> 系统控制
                 </a>
                 <a href="#" class="nav-item" data-page="logs">
-                    <span class="nav-icon">📋</span> 日志查看
+                    <span class="nav-icon" data-icon="clipboard"></span> 日志查看
                 </a>
                 <a href="#" class="nav-item" data-page="stats">
-                    <span class="nav-icon">📈</span> 统计信息
+                    <span class="nav-icon" data-icon="chart"></span> 统计信息
                 </a>
                 <a href="#" class="nav-item" data-page="users">
-                    <span class="nav-icon">👤</span> MQTT 设备账号
+                    <span class="nav-icon" data-icon="user"></span> MQTT 设备账号
                 </a>
                 <a href="#" class="nav-item" data-page="connections">
-                    <span class="nav-icon">🔗</span> 连接监控
+                    <span class="nav-icon" data-icon="link"></span> 连接监控
                 </a>
                 <a href="#" class="nav-item" data-page="bridges">
-                    <span class="nav-icon">🌉</span> 桥接管理
+                    <span class="nav-icon" data-icon="bridge"></span> 桥接管理
                 </a>
                 <a href="#" class="nav-item" data-page="security">
-                    <span class="nav-icon">🔒</span> 动态安全
+                    <span class="nav-icon" data-icon="lock"></span> 动态安全
                 </a>
                 <a href="#" class="nav-item" data-page="backup">
-                    <span class="nav-icon">💾</span> 备份恢复
+                    <span class="nav-icon" data-icon="save"></span> 备份恢复
                 </a>
                 <a href="#" class="nav-item" data-page="retain">
-                    <span class="nav-icon">📌</span> 保留消息
+                    <span class="nav-icon" data-icon="pin"></span> 保留消息
                 </a>
                 <a href="#" class="nav-item" data-page="acl">
-                    <span class="nav-icon">🛡️</span> ACL 编辑
+                    <span class="nav-icon" data-icon="shield"></span> ACL 编辑
                 </a>
                 <a href="#" class="nav-item" data-page="certs">
-                    <span class="nav-icon">📜</span> TLS 证书
+                    <span class="nav-icon" data-icon="cert"></span> TLS 证书
                 </a>
                 <a href="#" class="nav-item" data-page="logs-ops">
-                    <span class="nav-icon">📝</span> 操作日志
+                    <span class="nav-icon" data-icon="note"></span> 操作日志
                 </a>
                 <a href="#" class="nav-item" data-page="topic-tree">
-                    <span class="nav-icon">🌲</span> 主题树
+                    <span class="nav-icon" data-icon="tree"></span> 主题树
                 </a>
                 <a href="#" class="nav-item" data-page="config-history">
-                    <span class="nav-icon">⏮️</span> 配置历史
+                    <span class="nav-icon" data-icon="rewind"></span> 配置历史
                 </a>
                 <a href="#" class="nav-item" data-page="plugins">
-                    <span class="nav-icon">🧩</span> 插件管理
+                    <span class="nav-icon" data-icon="grid"></span> 插件管理
                 </a>
                 <a href="#" class="nav-item" data-page="brokers">
-                    <span class="nav-icon">🏢</span> Broker 管理
+                    <span class="nav-icon" data-icon="building"></span> Broker 管理
                 </a>
                 <a href="#" class="nav-item" data-page="alerts">
-                    <span class="nav-icon">🚨</span> 告警通知
+                    <span class="nav-icon" data-icon="bell"></span> 告警通知
                 </a>
                 <a href="#" class="nav-item" data-page="config-io">
-                    <span class="nav-icon">📂</span> 配置导入导出
+                    <span class="nav-icon" data-icon="folder"></span> 配置导入导出
                 </a>
                 <a href="#" class="nav-item" data-page="appearance">
-                    <span class="nav-icon">🎨</span> 外观设置
+                    <span class="nav-icon" data-icon="palette"></span> 外观设置
                 </a>
             </nav>
             <div class="sidebar-footer">
@@ -145,8 +145,8 @@
                     <span id="statusText">检测中...</span>
                 </div>
                 <div class="user-info">
-                    <span id="currentUser">👤 admin</span>
-                    <button class="btn btn-sm btn-secondary" onclick="auth.logout()">🚪 退出</button>
+                    <span id="currentUser"><i class="icon" data-icon="user"></i> admin</span>
+                    <button class="btn btn-sm btn-secondary" onclick="auth.logout()"><i class="icon" data-icon="logout"></i>退出</button>
                 </div>
             </div>
         </aside>
@@ -181,10 +181,10 @@
                 <div class="card">
                     <h3>快速操作</h3>
                     <div class="quick-actions">
-                        <button class="btn btn-primary" onclick="api.restart()">🔄 重启服务</button>
-                        <button class="btn btn-primary" onclick="api.reload()">🔁 重载配置</button>
-                        <button class="btn btn-secondary" onclick="navigate('config')">⚙️ 编辑配置</button>
-                        <button class="btn btn-secondary" onclick="navigate('topics')">📡 监控主题</button>
+                        <button class="btn btn-primary" onclick="api.restart()"><i class="icon" data-icon="refresh"></i>重启服务</button>
+                        <button class="btn btn-primary" onclick="api.reload()"><i class="icon" data-icon="rotate"></i>重载配置</button>
+                        <button class="btn btn-secondary" onclick="navigate('config')"><i class="icon" data-icon="config"></i>编辑配置</button>
+                        <button class="btn btn-secondary" onclick="navigate('topics')"><i class="icon" data-icon="antenna"></i>监控主题</button>
                     </div>
                 </div>
             </div>
@@ -196,9 +196,9 @@
                     <div class="card-header">
                         <h3>mosquitto.conf</h3>
                         <div class="card-actions">
-                            <button class="btn btn-sm" onclick="api.loadConfig()">📂 加载配置</button>
-                            <button class="btn btn-sm btn-primary" onclick="api.saveConfig()">💾 保存配置</button>
-                            <button class="btn btn-sm btn-warning" onclick="api.reload()">🔁 保存并重载</button>
+                            <button class="btn btn-sm" onclick="api.loadConfig()"><i class="icon" data-icon="folder"></i>加载配置</button>
+                            <button class="btn btn-sm btn-primary" onclick="api.saveConfig()"><i class="icon" data-icon="save"></i>保存配置</button>
+                            <button class="btn btn-sm btn-warning" onclick="api.reload()"><i class="icon" data-icon="rotate"></i>保存并重载</button>
                         </div>
                     </div>
                     <div class="config-editor">
@@ -226,8 +226,8 @@
                 <div class="card">
                     <div class="topic-input">
                         <input type="text" id="topicInput" placeholder="输入主题 (如: home/sensor/#)" />
-                        <button class="btn btn-primary" onclick="topics.subscribe()">📡 订阅</button>
-                        <button class="btn btn-secondary" onclick="topics.unsubscribe()">❌ 取消订阅</button>
+                        <button class="btn btn-primary" onclick="topics.subscribe()"><i class="icon" data-icon="antenna"></i>订阅</button>
+                        <button class="btn btn-secondary" onclick="topics.unsubscribe()"><i class="icon" data-icon="x-circle"></i>取消订阅</button>
                     </div>
                     <div class="topic-list" id="topicList">
                         <div class="topic-item">
@@ -269,7 +269,7 @@
                                 <input type="checkbox" id="pubRetain" /> 保留消息
                             </label>
                         </div>
-                        <button class="btn btn-primary" onclick="publish.send()">📤 发布消息</button>
+                        <button class="btn btn-primary" onclick="publish.send()"><i class="icon" data-icon="send"></i>发布消息</button>
                     </div>
                 </div>
                 <div class="card">
@@ -306,8 +306,8 @@
                 <div class="card">
                     <h3>服务控制</h3>
                     <div class="system-controls">
-                        <button class="btn btn-primary" onclick="api.restart()">🔄 重启 Mosquitto</button>
-                        <button class="btn btn-primary" onclick="api.reload()">🔁 重载配置</button>
+                        <button class="btn btn-primary" onclick="api.restart()"><i class="icon" data-icon="refresh"></i>重启 Mosquitto</button>
+                        <button class="btn btn-primary" onclick="api.reload()"><i class="icon" data-icon="rotate"></i>重载配置</button>
                         <button class="btn btn-danger" onclick="api.stop()">⏹️ 停止服务</button>
                         <button class="btn btn-success" onclick="api.start()">▶️ 启动服务</button>
                     </div>
@@ -334,8 +334,8 @@
                     <div class="card-header">
                         <h3>Mosquitto 日志</h3>
                         <div class="card-actions">
-                            <button class="btn btn-sm" onclick="logs.refresh()">🔄 刷新</button>
-                            <button class="btn btn-sm" onclick="logs.clear()">🗑️ 清空</button>
+                            <button class="btn btn-sm" onclick="logs.refresh()"><i class="icon" data-icon="refresh"></i>刷新</button>
+                            <button class="btn btn-sm" onclick="logs.clear()"><i class="icon" data-icon="trash"></i>清空</button>
                         </div>
                     </div>
                     <div class="log-viewer" id="logViewer">
@@ -408,14 +408,14 @@
                             <label>确认密码</label>
                             <input type="password" id="userPasswordConfirm" placeholder="再次输入密码" />
                         </div>
-                        <button class="btn btn-primary" onclick="users.add()">➕ 添加用户</button>
+                        <button class="btn btn-primary" onclick="users.add()"><i class="icon" data-icon="plus"></i>添加用户</button>
                     </div>
                 </div>
                 <div class="card">
                     <div class="card-header">
                         <h3>用户列表</h3>
                         <div class="card-actions">
-                            <button class="btn btn-sm" onclick="users.refresh()">🔄 刷新</button>
+                            <button class="btn btn-sm" onclick="users.refresh()"><i class="icon" data-icon="refresh"></i>刷新</button>
                         </div>
                     </div>
                     <table class="data-table">
@@ -441,7 +441,7 @@
                             <label>新密码</label>
                             <input type="password" id="editUserPassword" placeholder="输入新密码" />
                         </div>
-                        <button class="btn btn-primary" onclick="users.changePassword()">🔑 修改密码</button>
+                        <button class="btn btn-primary" onclick="users.changePassword()"><i class="icon" data-icon="key"></i>修改密码</button>
                     </div>
                 </div>
             </div>
@@ -475,7 +475,7 @@
                     <div class="card-header">
                         <h3>客户端列表</h3>
                         <div class="card-actions">
-                            <button class="btn btn-sm" onclick="connections.refresh()">🔄 刷新</button>
+                            <button class="btn btn-sm" onclick="connections.refresh()"><i class="icon" data-icon="refresh"></i>刷新</button>
                         </div>
                     </div>
                     <table class="data-table">
@@ -524,14 +524,14 @@
                                 <input type="checkbox" id="bridgeDirection" value="both" /> 双向桥接
                             </label>
                         </div>
-                        <button class="btn btn-primary" onclick="bridges.add()">🌉 添加桥接</button>
+                        <button class="btn btn-primary" onclick="bridges.add()"><i class="icon" data-icon="bridge"></i>添加桥接</button>
                     </div>
                 </div>
                 <div class="card">
                     <div class="card-header">
                         <h3>桥接列表</h3>
                         <div class="card-actions">
-                            <button class="btn btn-sm" onclick="bridges.refresh()">🔄 刷新</button>
+                            <button class="btn btn-sm" onclick="bridges.refresh()"><i class="icon" data-icon="refresh"></i>刷新</button>
                         </div>
                     </div>
                     <table class="data-table">
@@ -558,7 +558,7 @@
                     <div class="card-header">
                         <h3>安全状态</h3>
                         <div class="card-actions">
-                            <button class="btn btn-sm" onclick="security.refresh()">🔄 刷新</button>
+                            <button class="btn btn-sm" onclick="security.refresh()"><i class="icon" data-icon="refresh"></i>刷新</button>
                         </div>
                     </div>
                     <div class="info-grid" id="securityStatus">
@@ -579,7 +579,7 @@
                             <label>权限 (逗号分隔)</label>
                             <input type="text" id="rolePermissions" placeholder="如: readwrite, topic:home/#" />
                         </div>
-                        <button class="btn btn-primary" onclick="security.addRole()">➕ 添加角色</button>
+                        <button class="btn btn-primary" onclick="security.addRole()"><i class="icon" data-icon="plus"></i>添加角色</button>
                     </div>
                     <table class="data-table" style="margin-top: 16px;">
                         <thead>
@@ -613,7 +613,7 @@
                                 <option value="readwrite">读写</option>
                             </select>
                         </div>
-                        <button class="btn btn-primary" onclick="security.addAcl()">📋 添加规则</button>
+                        <button class="btn btn-primary" onclick="security.addAcl()"><i class="icon" data-icon="clipboard"></i>添加规则</button>
                     </div>
                 </div>
             </div>
@@ -624,17 +624,17 @@
                 <div class="card">
                     <h3>备份</h3>
                     <div class="backup-actions">
-                        <button class="btn btn-primary" onclick="backup.exportConfig()">📂 备份配置文件</button>
-                        <button class="btn btn-primary" onclick="backup.exportData()">💾 备份持久化数据</button>
-                        <button class="btn btn-primary" onclick="backup.exportAll()">📦 全量备份</button>
+                        <button class="btn btn-primary" onclick="backup.exportConfig()"><i class="icon" data-icon="folder"></i>备份配置文件</button>
+                        <button class="btn btn-primary" onclick="backup.exportData()"><i class="icon" data-icon="save"></i>备份持久化数据</button>
+                        <button class="btn btn-primary" onclick="backup.exportAll()"><i class="icon" data-icon="archive"></i>全量备份</button>
                     </div>
                 </div>
                 <div class="card">
                     <h3>恢复</h3>
                     <div class="backup-actions">
-                        <button class="btn btn-success" onclick="backup.importConfig()">📥 恢复配置文件</button>
-                        <button class="btn btn-success" onclick="backup.importData()">📥 恢复持久化数据</button>
-                        <button class="btn btn-success" onclick="backup.importAll()">📥 全量恢复</button>
+                        <button class="btn btn-success" onclick="backup.importConfig()"><i class="icon" data-icon="upload"></i>恢复配置文件</button>
+                        <button class="btn btn-success" onclick="backup.importData()"><i class="icon" data-icon="upload"></i>恢复持久化数据</button>
+                        <button class="btn btn-success" onclick="backup.importAll()"><i class="icon" data-icon="upload"></i>全量恢复</button>
                     </div>
                 </div>
                 <div class="card">
@@ -672,8 +672,8 @@
                     <h3>ACL 文件内容</h3>
                     <textarea id="aclEditor" rows="20" style="width:100%;font-family:monospace;font-size:13px;" placeholder="加载中..."></textarea>
                     <div style="margin-top:10px;">
-                        <button class="btn btn-primary" onclick="acl.save()">💾 保存并重载</button>
-                        <button class="btn btn-secondary" onclick="acl.load()">🔄 重新加载</button>
+                        <button class="btn btn-primary" onclick="acl.save()"><i class="icon" data-icon="save"></i>保存并重载</button>
+                        <button class="btn btn-secondary" onclick="acl.load()"><i class="icon" data-icon="refresh"></i>重新加载</button>
                     </div>
                 </div>
             </div>
@@ -687,7 +687,7 @@
                         <tbody id="certTable"><tr><td colspan="3" class="empty">加载中...</td></tr></tbody>
                     </table>
                     <div style="margin-top:15px;">
-                        <button class="btn btn-warning" onclick="certs.regenerate()">🔄 重新生成证书</button>
+                        <button class="btn btn-warning" onclick="certs.regenerate()"><i class="icon" data-icon="refresh"></i>重新生成证书</button>
                     </div>
                 </div>
             </div>
@@ -756,7 +756,7 @@
                         <label>Webhook URL: </label>
                         <input type="text" id="alertWebhook" style="width:300px;" placeholder="https://oapi.dingtalk.com/robot/send?access_token=...">
                     </div>
-                    <button class="btn btn-primary" onclick="alerts.save()">💾 保存告警配置</button>
+                    <button class="btn btn-primary" onclick="alerts.save()"><i class="icon" data-icon="save"></i>保存告警配置</button>
                 </div>
                 <div class="card">
                     <h3>当前告警配置</h3>
@@ -768,13 +768,13 @@
                 <h1>配置导入导出</h1>
                 <div class="card">
                     <h3>导出配置</h3>
-                    <button class="btn btn-primary" onclick="configIO.exportConfig()">📥 导出当前配置</button>
+                    <button class="btn btn-primary" onclick="configIO.exportConfig()"><i class="icon" data-icon="upload"></i>导出当前配置</button>
                 </div>
                 <div class="card">
                     <h3>导入配置</h3>
                     <textarea id="configImportArea" rows="15" style="width:100%;font-family:monospace;font-size:13px;" placeholder="粘贴 mosquitto.conf 内容..."></textarea>
                     <div style="margin-top:10px;">
-                        <button class="btn btn-success" onclick="configIO.importConfig()">📥 导入并应用</button>
+                        <button class="btn btn-success" onclick="configIO.importConfig()"><i class="icon" data-icon="upload"></i>导入并应用</button>
                     </div>
                 </div>
             </div>
@@ -804,9 +804,9 @@
                 <div class="card">
                     <h3>界面亮度</h3>
                     <div class="theme-brightness">
-                        <button class="btn" data-brightness="midnight">🌙 深邃</button>
-                        <button class="btn" data-brightness="dark">🌓 均衡</button>
-                        <button class="btn" data-brightness="soft">☀️ 明亮</button>
+                        <button class="btn" data-brightness="midnight"><i class="icon" data-icon="moon"></i>深邃</button>
+                        <button class="btn" data-brightness="dark"><i class="icon" data-icon="contrast"></i>均衡</button>
+                        <button class="btn" data-brightness="soft"><i class="icon" data-icon="sun"></i>明亮</button>
                     </div>
                     <div class="theme-current-value">调整整体底色明暗，主题色保持不变。当前选择会自动保存。</div>
                 </div>
