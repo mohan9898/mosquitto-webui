@@ -23,6 +23,7 @@ import (
 	"log"
 	"math/big"
 
+	"net"
 	"net/http"
 
 	"os"
@@ -580,6 +581,19 @@ func apiSaveSettings(settings map[string]string) map[string]interface{} {
 
 func runCmd(name string, args ...string) (string, error) {
 
+	// 打包产物为自包含目录，mosquitto_passwd 等工具与二进制同目录，
+	// 不在 $PATH 中；优先从可执行文件同目录解析，找不到再回退系统 PATH。
+	if !filepath.IsAbs(name) {
+		if _, err := exec.LookPath(name); err != nil {
+			if exe, e := os.Executable(); e == nil {
+				candidate := filepath.Join(filepath.Dir(exe), name)
+				if _, se := os.Stat(candidate); se == nil {
+					name = candidate
+				}
+			}
+		}
+	}
+
 	cmd := exec.Command(name, args...)
 
 	out, err := cmd.Output()
@@ -602,19 +616,20 @@ func runCmd(name string, args ...string) (string, error) {
 
 
 
+// isMosquittoAlive 通过 TCP 探测判断 mosquitto 是否真正在监听，避免僵尸进程误判。
+// tar.gz 一键部署模式无 systemd，不能用 systemctl 判断。
+func isMosquittoAlive() bool {
+	conn, err := net.DialTimeout("tcp", "127.0.0.1:1883", 500*time.Millisecond)
+	if err != nil {
+		return false
+	}
+	conn.Close()
+	return true
+}
+
 func getMosquittoStatus() map[string]interface{} {
 
-	out, err := runCmd("systemctl", "is-active", "mosquitto")
-
-	if err != nil {
-
-		return map[string]interface{}{"running": false, "status": "error", "error": err.Error()}
-
-	}
-
-	status := strings.TrimSpace(out)
-
-	if status == "active" {
+	if isMosquittoAlive() {
 
 		uptime := getUptime()
 
@@ -622,13 +637,7 @@ func getMosquittoStatus() map[string]interface{} {
 
 	}
 
-	if status == "inactive" {
-
-		return map[string]interface{}{"running": false, "status": "stopped"}
-
-	}
-
-	return map[string]interface{}{"running": false, "status": status}
+	return map[string]interface{}{"running": false, "status": "stopped"}
 
 }
 
@@ -636,15 +645,15 @@ func getMosquittoStatus() map[string]interface{} {
 
 func getUptime() string {
 
-	out, err := runCmd("systemctl", "show", "mosquitto", "--property=ActiveEnterTimestamp", "--value")
-
-	if err != nil || strings.TrimSpace(out) == "" || strings.TrimSpace(out) == "n/a" {
-
+	if mosquittoStartTime.IsZero() {
 		return "unknown"
-
 	}
-
-	return strings.TrimSpace(out)
+	d := time.Since(mosquittoStartTime)
+	if d < 0 {
+		return "unknown"
+	}
+	// 输出人类可读的运行时长，例如 "2h3m4s"
+	return d.Truncate(time.Second).String()
 
 }
 
@@ -652,7 +661,7 @@ func getUptime() string {
 
 func reloadMosquitto() map[string]interface{} {
 
-	if mosquittoCmd != nil && mosquittoCmd.Process != nil {
+	if isMosquittoAlive() {
 
 		mosquittoCmd.Process.Signal(syscall.SIGHUP)
 
@@ -670,8 +679,9 @@ func restartMosquitto() map[string]interface{} {
 
 	if mosquittoCmd != nil && mosquittoCmd.Process != nil {
 
-		mosquittoCmd.Process.Kill()
-
+		if mosquittoCmd.ProcessState == nil || !mosquittoCmd.ProcessState.Exited() {
+			mosquittoCmd.Process.Kill()
+		}
 		mosquittoCmd.Wait()
 
 	}
@@ -692,10 +702,16 @@ func restartMosquitto() map[string]interface{} {
 
 func startMosquitto() map[string]interface{} {
 
-	if mosquittoCmd != nil && mosquittoCmd.Process != nil {
+	if isMosquittoAlive() {
 
 		return map[string]interface{}{"success": false, "message": "Mosquitto 已在运行中"}
 
+	}
+
+	// 旧进程若已退出成僵尸，先回收再重启，避免句柄占用与端口冲突。
+	if mosquittoCmd != nil && mosquittoCmd.Process != nil {
+		mosquittoCmd.Wait()
+		mosquittoCmd = nil
 	}
 
 	// Re-bootstrap
@@ -717,11 +733,14 @@ func stopMosquitto() map[string]interface{} {
 
 	if mosquittoCmd != nil && mosquittoCmd.Process != nil {
 
-		mosquittoCmd.Process.Kill()
-
+		// 进程可能已自行退出成为僵尸，Kill 会返回 os: process already finished，忽略即可。
+		if mosquittoCmd.ProcessState == nil || !mosquittoCmd.ProcessState.Exited() {
+			mosquittoCmd.Process.Kill()
+		}
 		mosquittoCmd.Wait()
 
 		mosquittoCmd = nil
+		mosquittoStartTime = time.Time{}
 
 		return map[string]interface{}{"success": true, "message": "Mosquitto 已停止"}
 
@@ -934,12 +953,14 @@ func getListeners() map[string]interface{} {
 
 func getStats() map[string]interface{} {
 
-	out, err := runCmd("systemctl", "status", "mosquitto")
+	running := isMosquittoAlive()
+	if !running {
+		return map[string]interface{}{"success": true, "output": "Mosquitto 未在运行"}
+	}
 
-	if err != nil {
-
-		return map[string]interface{}{"success": false, "message": err.Error()}
-
+	out := fmt.Sprintf("Mosquitto 运行中 | 启动时长: %s", getUptime())
+	if mosquittoCmd != nil && mosquittoCmd.Process != nil {
+		out = fmt.Sprintf("Mosquitto 运行中 (PID: %d) | 启动时长: %s", mosquittoCmd.Process.Pid, getUptime())
 	}
 
 	return map[string]interface{}{"success": true, "output": out}
@@ -952,24 +973,22 @@ func getStats() map[string]interface{} {
 
 func getUsers() map[string]interface{} {
 
-	out, err := runCmd("mosquitto_passwd", "-l", PasswdFile)
-
-	if err != nil {
-
+	// mosquitto 2.1+ 已移除 mosquitto_passwd -l 选项，直接解析密码文件每行 "用户名:哈希"。
+	data, err := os.ReadFile(PasswdFile)
+	if err != nil && !os.IsNotExist(err) {
 		return map[string]interface{}{"success": false, "message": err.Error()}
-
 	}
 
 	users := []map[string]string{}
-
-	for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
-
-		if strings.TrimSpace(line) != "" {
-
-			users = append(users, map[string]string{"username": strings.TrimSpace(line)})
-
+	for _, line := range strings.Split(strings.TrimSpace(string(data)), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
 		}
-
+		name := strings.SplitN(line, ":", 2)[0]
+		if name != "" {
+			users = append(users, map[string]string{"username": name})
+		}
 	}
 
 	return map[string]interface{}{"success": true, "users": users}
@@ -2415,6 +2434,9 @@ func getMQTTMessages() []mqttMessage {
 // ============ 启动 Mosquitto Broker ============
 var mosquittoCmd *exec.Cmd
 
+// mosquittoStartTime 记录最近一次成功启动 mosquitto 的时刻，用于 uptime；零值表示未启动。
+var mosquittoStartTime time.Time
+
 func bootstrapMosquitto() {
 	// 获取可执行文件所在目录
 	exe, err := os.Executable()
@@ -2437,8 +2459,12 @@ func bootstrapMosquitto() {
 	runDir := filepath.Join(baseDir, "run")
 	mosqRunDir = runDir
 	os.MkdirAll(filepath.Join(runDir, "certs"), 0755)
-	os.MkdirAll(filepath.Join(runDir, "data"), 0755)
-	os.MkdirAll(filepath.Join(runDir, "log"), 0755)
+	// mosquitto 2.x 启动后会 drop 到 nobody/mosquitto 用户写 pid、持久化库和日志，
+	// 故 data/log 目录需对 drop 后的用户可写，否则子进程会因权限错误退出。
+	os.MkdirAll(filepath.Join(runDir, "data"), 0777)
+	os.MkdirAll(filepath.Join(runDir, "log"), 0777)
+	os.Chmod(filepath.Join(runDir, "data"), 0777)
+	os.Chmod(filepath.Join(runDir, "log"), 0777)
 
 	// 生成 TLS 证书（首次运行）
 	certFile := filepath.Join(runDir, "certs", "server.crt")
@@ -2467,7 +2493,7 @@ protocol websockets
 allow_anonymous true
 log_dest file %s
 log_dest stdout
-`, filepath.Join(runDir, "mosquitto.pid"),
+`, filepath.Join(runDir, "data", "mosquitto.pid"),
 		filepath.Join(runDir, "data")+"/",
 		certFile, keyFile,
 		filepath.Join(runDir, "log")+"/mosquitto.log")
@@ -2486,20 +2512,27 @@ log_dest stdout
 	if err := mosquittoCmd.Start(); err != nil {
 		log.Fatalf("启动 mosquitto 失败: %v", err)
 	}
+	mosquittoStartTime = time.Now()
 	log.Printf("Mosquitto Broker 已启动 (PID: %d)", mosquittoCmd.Process.Pid)
+}
 
-	// 信号处理：退出时 kill mosquitto
-	sigCh := make(chan os.Signal, 1)
-	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
-	go func() {
-		<-sigCh
-		log.Println("正在停止 Mosquitto Broker...")
-		if mosquittoCmd != nil && mosquittoCmd.Process != nil {
-			mosquittoCmd.Process.Kill()
-			mosquittoCmd.Wait()
-		}
-		os.Exit(0)
-	}()
+// setupSignalHandler 只注册一次；start/restart 会重复调用 bootstrap，不能每次都注册信号处理器。
+var signalOnce sync.Once
+
+func setupSignalHandler() {
+	signalOnce.Do(func() {
+		sigCh := make(chan os.Signal, 1)
+		signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
+		go func() {
+			<-sigCh
+			log.Println("正在停止 Mosquitto Broker...")
+			if mosquittoCmd != nil && mosquittoCmd.Process != nil {
+				mosquittoCmd.Process.Kill()
+				mosquittoCmd.Wait()
+			}
+			os.Exit(0)
+		}()
+	})
 }
 
 func generateSelfSignedCert(certFile, keyFile string) error {
@@ -2530,17 +2563,24 @@ func generateSelfSignedCert(certFile, keyFile string) error {
 	pem.Encode(certOut, &pem.Block{Type: "CERTIFICATE", Bytes: derBytes})
 	certOut.Close()
 
-	keyOut, err := os.OpenFile(keyFile, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0600)
+	// mosquitto 2.x 启动后 drop 到 nobody 读取私钥，0644 保证其可读；
+	// 该证书仅用于本地 8883 TLS，非公网私钥分发场景。
+	keyOut, err := os.OpenFile(keyFile, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0644)
 	if err != nil {
 		return err
 	}
 	pem.Encode(keyOut, &pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(priv)})
 	keyOut.Close()
+	// 显式 chmod，避免 umask 收窄权限导致 mosquitto(nobody) 读取失败。
+	os.Chmod(keyFile, 0644)
 
 	return nil
 }
 
 func main() {
+
+	// 退出信号处理器只注册一次（start/restart 会重复调用 bootstrap）
+	setupSignalHandler()
 
 	// 启动 Mosquitto Broker
 	bootstrapMosquitto()
@@ -2551,7 +2591,27 @@ func main() {
 		dataDir := filepath.Join(exeDir, "data")
 		os.MkdirAll(dataDir, 0755)
 		DBPath = filepath.Join(dataDir, "webui.db")
+		// WebUI 静态文件布局因安装方式不同：
+		//   - tar.gz 自包含：exeDir/webui（与二进制同目录）
+		//   - .deb 安装：/usr/local/share/mosquitto-webui（与二进制 /usr/local/bin 分离）
+		// 逐个探测含 index.html 的目录，命中第一个即采用，保证两种格式都能打开界面。
 		WebuiDir = filepath.Join(exeDir, "webui")
+		for _, candidate := range []string{
+			filepath.Join(exeDir, "webui"),
+			"/usr/local/share/mosquitto-webui",
+		} {
+			if _, statErr := os.Stat(filepath.Join(candidate, "index.html")); statErr == nil {
+				WebuiDir = candidate
+				break
+			}
+		}
+		// 用户管理走 mosquitto_passwd；其密码文件相对化到 exe 同目录 data 下，
+		// 避免硬编码 /etc/mosquitto/passwd 在自包含部署中不存在。
+		PasswdFile = filepath.Join(dataDir, "passwd")
+		// mosquitto_passwd 不会自动创建密码文件，首次运行先建空文件。
+		if _, err := os.Stat(PasswdFile); os.IsNotExist(err) {
+			os.WriteFile(PasswdFile, []byte(""), 0600)
+		}
 	}
 
 	// 初始化数据库

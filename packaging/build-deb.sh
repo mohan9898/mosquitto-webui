@@ -40,6 +40,19 @@ cp /tmp/mosquitto-bin/stage/mosquitto-webui \
    "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/usr/local/bin/mosquitto-webui"
 chmod 755 "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/usr/local/bin/mosquitto-webui"
 
+# 用户管理依赖 mosquitto_passwd，Go 后端从可执行文件同目录解析，需与后端同放 /usr/local/bin
+echo "[2b/7] 复制 mosquitto_passwd 工具..."
+if [ -f /usr/local/bin/mosquitto_passwd ]; then
+  cp /usr/local/bin/mosquitto_passwd \
+     "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/usr/local/bin/mosquitto_passwd"
+elif [ -f /tmp/mosquitto-bin/stage/mosquitto_passwd ]; then
+  cp /tmp/mosquitto-bin/stage/mosquitto_passwd \
+     "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/usr/local/bin/mosquitto_passwd"
+else
+  echo "警告: 未找到 mosquitto_passwd，用户管理功能将不可用" >&2
+fi
+chmod 755 "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/usr/local/bin/mosquitto_passwd" 2>/dev/null || true
+
 # 3. 复制 Web UI 静态文件
 echo "[3/7] 复制 Web UI 文件..."
 cp -r webui/* \
@@ -68,29 +81,13 @@ log_dest stdout
 EOF
 
 # 5. systemd 服务文件
+# 方案 A：broker 由 Go 后端以子进程方式统一管理（与 tar.gz 交付一致），
+# 不再单独注册 mosquitto.service，避免两个服务同时监听 1883/8080 造成端口冲突。
 echo "[5/7] systemd 服务文件..."
-cat > "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/etc/systemd/system/mosquitto.service" << EOF
-[Unit]
-Description=Mosquitto MQTT Broker
-After=network.target
-
-[Service]
-Type=notify
-ExecStart=/usr/local/sbin/mosquitto -c /etc/mosquitto/mosquitto.conf
-Restart=always
-RestartSec=5
-User=mosquitto
-Group=mosquitto
-
-[Install]
-WantedBy=multi-user.target
-EOF
-
 cat > "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/etc/systemd/system/mosquitto-webui.service" << EOF
 [Unit]
 Description=Mosquitto Web UI 控制端
-After=mosquitto.service
-Requires=mosquitto.service
+After=network.target
 
 [Service]
 Type=simple
@@ -110,7 +107,7 @@ Version: ${PKG_VERSION}
 Section: net
 Priority: optional
 Architecture: ${ARCH}
-Depends: openssl, libssl3
+Depends: openssl, libssl3, libcjson1
 Maintainer: agoraflux <29398217@qq.com>
 Description: Mosquitto MQTT Broker + 中文 Web UI 控制端
  Mosquitto MQTT Broker 自编译全功能版，附带中文 Web UI 控制面板。
@@ -137,17 +134,21 @@ mkdir -p /var/lib/mosquitto-webui
 chown -R mosquitto:mosquitto /var/run/mosquitto /var/log/mosquitto /var/lib/mosquitto
 chown -R mosquitto:mosquitto /var/lib/mosquitto-webui
 
-# 启用服务
-systemctl daemon-reload
-systemctl enable mosquitto.service
-systemctl enable mosquitto-webui.service
-
-# 启动服务
-systemctl start mosquitto.service
-systemctl start mosquitto-webui.service
+# 启用并启动服务（仅当 systemd 作为 PID 1 运行时）
+# 容器/Docker 等环境 PID 1 非 systemd，systemctl 会失败并使 postinst 退出码非 0，
+# 导致包处于半配置状态。此时跳过服务管理，改为提示手动启动。
+if [ -d /run/systemd/system ]; then
+    systemctl daemon-reload
+    systemctl enable mosquitto-webui.service
+    systemctl start mosquitto-webui.service
+    START_MODE="systemd 服务已启动（broker 由 WebUI 后端以子进程管理）"
+else
+    START_MODE="未检测到 systemd，服务未自动启动；请手动运行: /usr/local/bin/mosquitto-webui"
+fi
 
 echo "=========================================="
 echo " Mosquitto Web UI 安装完成!"
+echo " 启动状态: $START_MODE"
 echo " MQTT 端口: 1883"
 echo " WebSocket: 8080"
 echo " Web UI:    http://localhost:8081"
@@ -159,8 +160,9 @@ chmod 755 "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/DEBIAN/postinst"
 cat > "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/DEBIAN/prerm" << 'EOF'
 #!/bin/bash
 set -e
-systemctl stop mosquitto-webui.service
-systemctl stop mosquitto.service
+if [ -d /run/systemd/system ]; then
+    systemctl stop mosquitto-webui.service 2>/dev/null || true
+fi
 EOF
 chmod 755 "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/DEBIAN/prerm"
 
