@@ -1,50 +1,70 @@
 /* ============================================================
-   Mosquitto Web UI — Future Tech HUD Theme
-   深邃黑底 · 霓虹蓝辉光 · 网格叠层 · 数据流脉冲 · 角标HUD
+   Mosquitto Web UI — Cyber Signal Green HUD Theme
+   深邃墨底 · 赛博荧光绿辉光 · 网格叠层 · 数据流脉冲 · 角标HUD
    ============================================================ */
 
 :root {
-    /* 底色 — 深邃黑蓝 */
-    --bg-primary: #0a0e1a;
-    --bg-secondary: #060a14;
-    --bg-tertiary: #0f1525;
-    --bg-card: #0a0e1a;
-    --bg-input: #060a14;
+    /* 底色 — 近黑墨绿（带极轻绿相，非纯黑） */
+    --bg-primary: #060b09;
+    --bg-secondary: #030806;
+    --bg-tertiary: #0a1410;
+    --bg-card: #060b09;
+    --bg-input: #030806;
 
     /* 文字 */
-    --text-primary: #c8d6e5;
-    --text-secondary: #5a7a9a;
-    --text-muted: #2a3a5a;
+    --text-primary: #cfe6da;
+    --text-secondary: #6f9483;
+    --text-muted: #567d68;
 
-    /* 霓虹强调色 — 电光蓝 */
-    --accent: #00d4ff;
-    --accent-hover: #33ddff;
-    --accent-dim: rgba(0, 212, 255, 0.1);
-    --accent-border: rgba(0, 212, 255, 0.25);
-    --accent-glow: rgba(0, 212, 255, 0.4);
-    --accent-glow-strong: rgba(0, 212, 255, 0.6);
+    /* 霓虹强调色 — 赛博荧光绿 */
+    --accent: #00ff9c;
+    --accent-hover: #5affbd;
+    --accent-dim: rgba(0, 255, 156, 0.09);
+    --accent-border: rgba(0, 255, 156, 0.28);
+    --accent-glow: rgba(0, 255, 156, 0.42);
+    --accent-glow-strong: rgba(0, 255, 156, 0.65);
 
-    /* 次强调 — 紫电 */
-    --accent2: #a855f7;
-    --accent2-dim: rgba(168, 85, 247, 0.1);
-    --accent2-border: rgba(168, 85, 247, 0.25);
+    /* 次强调 — 青柠（数据流第二色，与主绿同色系） */
+    --accent2: #b6ff3c;
+    --accent2-dim: rgba(182, 255, 60, 0.09);
+    --accent2-border: rgba(182, 255, 60, 0.25);
 
     /* 状态色 */
-    --success: #00ff88;
-    --warning: #ffaa00;
-    --danger: #ff3366;
+    --success: #00ff9c;
+    --warning: #ffc247;
+    --danger: #ff4d6d;
 
     /* 边框 */
-    --border: rgba(0, 212, 255, 0.2);
-    --border-dim: rgba(0, 212, 255, 0.08);
+    --border: rgba(0, 255, 156, 0.2);
+    --border-dim: rgba(0, 255, 156, 0.08);
 
-    /* 尺寸 */
+    /* 尺寸与形状 */
     --sidebar-width: 260px;
     --radius: 0;
     --radius-sm: 0;
 
-    /* 等宽字体栈 */
+    /* 字体栈 — 展示字（等宽硬朗，工业 HUD）/ 正文字（系统无衬线，长文可读） */
     --font-mono: "JetBrains Mono", "Fira Code", "SF Mono", "Cascadia Code", Consolas, "Liberation Mono", monospace;
+    --font-sans: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", "Segoe UI", Roboto, sans-serif;
+
+    /* 字阶（模块化 1.25） */
+    --fs-xs: 11px;
+    --fs-sm: 13px;
+    --fs-base: 14px;
+    --fs-lg: 18px;
+    --fs-xl: 28px;
+
+    /* 间距梯度 */
+    --sp-1: 4px;
+    --sp-2: 8px;
+    --sp-3: 16px;
+    --sp-4: 24px;
+    --sp-5: 40px;
+
+    /* 三级阴影（带绿相环境色） */
+    --shadow-1: 0 2px 8px rgba(0, 0, 0, 0.3);
+    --shadow-2: 0 8px 28px rgba(0, 20, 12, 0.45);
+    --shadow-3: 0 24px 56px rgba(0, 30, 18, 0.55);
 
     /* 动效 */
     --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
@@ -60,11 +80,17 @@
 
 body {
     font-family: var(--font-mono);
-    background: var(--bg-primary);
+    background:
+        radial-gradient(60rem 40rem at 8% -12%, rgba(0, 255, 156, 0.055), transparent 60%),
+        radial-gradient(52rem 42rem at 102% 2%, rgba(182, 255, 60, 0.03), transparent 55%),
+        var(--bg-primary);
+    background-attachment: fixed;
     color: var(--text-primary);
-    line-height: 1.6;
+    line-height: 1.7;
     -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
     overflow-x: hidden;
+    font-variant-numeric: tabular-nums;
 }
 
 /* ============ 全局网格背景 ============ */
@@ -73,8 +99,8 @@ body::after {
     position: fixed;
     top: 0; left: 0; right: 0; bottom: 0;
     background-image:
-        linear-gradient(rgba(0, 212, 255, 0.03) 1px, transparent 1px),
-        linear-gradient(90deg, rgba(0, 212, 255, 0.03) 1px, transparent 1px);
+        linear-gradient(rgba(0, 255, 156, 0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0, 255, 156, 0.03) 1px, transparent 1px);
     background-size: 50px 50px;
     pointer-events: none;
     z-index: 0;
@@ -149,7 +175,7 @@ body > .app::after {
     height: 100vh;
     z-index: 100;
     box-shadow: 1px 0 0 var(--accent-border),
-                2px 0 20px rgba(0, 212, 255, 0.05);
+                2px 0 20px rgba(0, 255, 156, 0.05);
 }
 
 /* 侧边栏顶部辉光线 */
@@ -276,7 +302,7 @@ body > .app::after {
 
 .status-dot.running {
     background: var(--success);
-    box-shadow: 0 0 10px var(--success), 0 0 20px rgba(0, 255, 136, 0.2);
+    box-shadow: 0 0 10px var(--success), 0 0 20px rgba(0, 255, 156, 0.2);
     animation: pulse 2s ease-in-out infinite;
 }
 
@@ -295,8 +321,8 @@ body > .app::after {
 }
 
 @keyframes pulse {
-    0%, 100% { box-shadow: 0 0 10px var(--success), 0 0 20px rgba(0, 255, 136, 0.2); }
-    50%      { box-shadow: 0 0 16px var(--success), 0 0 32px rgba(0, 255, 136, 0.3); }
+    0%, 100% { box-shadow: 0 0 10px var(--success), 0 0 20px rgba(0, 255, 156, 0.2); }
+    50%      { box-shadow: 0 0 16px var(--success), 0 0 32px rgba(0, 255, 156, 0.3); }
 }
 
 @keyframes ringPulse {
@@ -399,7 +425,7 @@ h3 {
 .card:hover {
     border-color: var(--accent);
     box-shadow: 0 0 0 1px var(--accent-border),
-                0 0 24px rgba(0, 212, 255, 0.08);
+                0 0 24px rgba(0, 255, 156, 0.08);
 }
 
 .card:hover::before, .card:hover::after {
@@ -454,6 +480,16 @@ h3 {
     color: var(--accent);
     text-shadow: 0 0 16px var(--accent-glow);
     font-family: var(--font-mono);
+}
+
+/* 长文本数值：字号自适应、自动换行、避免撑破卡片 */
+.stat-value--text {
+    font-size: 15px;
+    line-height: 1.5;
+    letter-spacing: 0.5px;
+    text-shadow: none;
+    word-break: break-word;
+    padding: 6px 4px;
 }
 
 .stat-sub {
@@ -548,7 +584,7 @@ h3 {
 .btn-success:hover {
     background: var(--success);
     color: var(--bg-primary);
-    box-shadow: 0 0 16px rgba(0, 255, 136, 0.3);
+    box-shadow: 0 0 16px rgba(0, 255, 156, 0.3);
 }
 
 .btn-warning {
@@ -560,7 +596,7 @@ h3 {
 .btn-warning:hover {
     background: var(--warning);
     color: var(--bg-primary);
-    box-shadow: 0 0 16px rgba(255, 170, 0, 0.3);
+    box-shadow: 0 0 16px rgba(255, 194, 71, 0.3);
 }
 
 .btn-danger {
@@ -572,7 +608,7 @@ h3 {
 .btn-danger:hover {
     background: var(--danger);
     color: var(--bg-primary);
-    box-shadow: 0 0 16px rgba(255, 51, 102, 0.4);
+    box-shadow: 0 0 16px rgba(255, 77, 109, 0.4);
 }
 
 .btn-sm {
@@ -606,7 +642,7 @@ h3 {
 
 .code-editor:focus {
     border-color: var(--accent);
-    box-shadow: 0 0 12px var(--accent-glow), inset 0 0 20px rgba(0, 212, 255, 0.03);
+    box-shadow: 0 0 12px var(--accent-glow), inset 0 0 20px rgba(0, 255, 156, 0.03);
 }
 
 .config-reference {
@@ -684,7 +720,7 @@ h3 {
     padding: 12px;
     font-family: var(--font-mono);
     font-size: 13px;
-    color: #00ff88;
+    color: #00ff9c;
 }
 
 .message-item {
@@ -712,7 +748,7 @@ h3 {
 }
 
 .message-payload {
-    color: #00ff88;
+    color: #00ff9c;
     word-break: break-all;
 }
 
@@ -898,14 +934,14 @@ h3 {
 .log-viewer {
     max-height: 500px;
     overflow-y: auto;
-    background: #040810;
+    background: #030806;
     border: 1px solid var(--accent-border);
     border-radius: 0;
     padding: 12px;
     font-family: var(--font-mono);
     font-size: 12px;
     line-height: 1.6;
-    color: #00ff88;
+    color: #00ff9c;
 }
 
 .log-line {
@@ -954,10 +990,10 @@ h3 {
     min-height: 100vh;
     background: var(--bg-primary);
     background-image:
-        radial-gradient(ellipse at 30% 20%, rgba(0, 212, 255, 0.06) 0%, transparent 50%),
-        radial-gradient(ellipse at 70% 80%, rgba(168, 85, 247, 0.04) 0%, transparent 50%),
-        linear-gradient(rgba(0, 212, 255, 0.04) 1px, transparent 1px),
-        linear-gradient(90deg, rgba(0, 212, 255, 0.04) 1px, transparent 1px);
+        radial-gradient(ellipse at 30% 20%, rgba(0, 255, 156, 0.06) 0%, transparent 50%),
+        radial-gradient(ellipse at 70% 80%, rgba(182, 255, 60, 0.04) 0%, transparent 50%),
+        linear-gradient(rgba(0, 255, 156, 0.04) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0, 255, 156, 0.04) 1px, transparent 1px);
     background-size: 100% 100%, 100% 100%, 50px 50px, 50px 50px;
 }
 
@@ -970,7 +1006,7 @@ h3 {
     max-width: 400px;
     position: relative;
     box-shadow: 0 0 0 1px var(--accent-border),
-                0 0 40px rgba(0, 212, 255, 0.1);
+                0 0 40px rgba(0, 255, 156, 0.1);
     backdrop-filter: blur(12px);
     -webkit-backdrop-filter: blur(12px);
 }
@@ -1063,7 +1099,7 @@ h3 {
     max-width: 420px;
     position: relative;
     box-shadow: 0 0 0 1px var(--accent-border),
-                0 0 50px rgba(0, 212, 255, 0.12);
+                0 0 50px rgba(0, 255, 156, 0.12);
     backdrop-filter: blur(16px);
     -webkit-backdrop-filter: blur(16px);
 }
@@ -1137,7 +1173,7 @@ h3 {
     gap: 10px;
 }
 
-/* ============ 滚动条 — 霓虹蓝 ============ */
+/* ============ 滚动条 — 荧光绿 ============ */
 ::-webkit-scrollbar {
     width: 6px;
     height: 6px;
@@ -1175,7 +1211,7 @@ h3 {
     z-index: 10000;
     backdrop-filter: blur(10px);
     animation: toastIn 0.3s var(--ease-out);
-    box-shadow: 0 0 20px rgba(0, 212, 255, 0.1);
+    box-shadow: 0 0 20px rgba(0, 255, 156, 0.1);
 }
 
 .toast.success { border-color: var(--success); color: var(--success); }
@@ -1223,7 +1259,8 @@ h3 {
     position: absolute;
     cursor: pointer;
     top: 0; left: 0; right: 0; bottom: 0;
-    background-color: #ccc;
+    background-color: #1c2e26;
+    border: 1px solid var(--border-dim);
     transition: .3s;
     border-radius: 24px;
 }
@@ -1231,10 +1268,141 @@ h3 {
     position: absolute;
     content: "";
     height: 18px; width: 18px;
-    left: 3px; bottom: 3px;
-    background-color: white;
+    left: 3px; bottom: 2px;
+    background-color: #6f9483;
     transition: .3s;
     border-radius: 50%;
 }
-.switch input:checked + .slider { background-color: var(--primary, #2563eb); }
-.switch input:checked + .slider:before { transform: translateX(22px); }
+.switch input:focus-visible + .slider {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+.switch input:checked + .slider {
+    background-color: rgba(0, 255, 156, 0.3);
+    border-color: var(--accent);
+    box-shadow: 0 0 12px var(--accent-glow);
+}
+.switch input:checked + .slider:before {
+    background-color: var(--accent);
+    box-shadow: 0 0 8px var(--accent-glow-strong);
+    transform: translateX(22px);
+}
+
+/* ============================================================
+   OPTIMIZATION LAYER — 可访问性 / 入场编排 / 交互精修 / 响应式
+   ============================================================ */
+
+/* ---- 1. 统一键盘焦点环（可访问性：所有可交互元素） ---- */
+a:focus-visible,
+button:focus-visible,
+.btn:focus-visible,
+.nav-item:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+    border-radius: 2px;
+}
+
+/* ---- 2. 平滑滚动 + 文本选中配色 ---- */
+html { scroll-behavior: smooth; }
+::selection { background: rgba(0, 255, 156, 0.28); color: #eafff5; }
+
+/* ---- 3. 入场编排：侧栏导航错峰滑入（3–6 组，60–120ms 间隔） ---- */
+@media (prefers-reduced-motion: no-preference) {
+    .nav-item {
+        opacity: 0;
+        transform: translateX(-12px);
+        animation: navEnter 0.5s var(--ease-out) forwards;
+    }
+    .nav-item:nth-child(1)  { animation-delay: 0.03s; }
+    .nav-item:nth-child(2)  { animation-delay: 0.09s; }
+    .nav-item:nth-child(3)  { animation-delay: 0.15s; }
+    .nav-item:nth-child(4)  { animation-delay: 0.21s; }
+    .nav-item:nth-child(5)  { animation-delay: 0.27s; }
+    .nav-item:nth-child(6)  { animation-delay: 0.33s; }
+    .nav-item:nth-child(n+7) { animation-delay: 0.39s; }
+    @keyframes navEnter {
+        to { opacity: 1; transform: translateX(0); }
+    }
+
+    /* 仪表盘卡片错峰入场 */
+    .dashboard-grid .stat-card,
+    .stats-grid .card {
+        opacity: 0;
+        transform: translateY(16px);
+        animation: cardEnter 0.55s var(--ease-out) forwards;
+    }
+    .dashboard-grid .stat-card:nth-child(1) { animation-delay: 0.08s; }
+    .dashboard-grid .stat-card:nth-child(2) { animation-delay: 0.16s; }
+    .dashboard-grid .stat-card:nth-child(3) { animation-delay: 0.24s; }
+    .dashboard-grid .stat-card:nth-child(4) { animation-delay: 0.32s; }
+    .stats-grid .card:nth-child(1) { animation-delay: 0.08s; }
+    .stats-grid .card:nth-child(2) { animation-delay: 0.16s; }
+    .stats-grid .card:nth-child(3) { animation-delay: 0.24s; }
+    @keyframes cardEnter {
+        to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* 登录卡片：入场 + 呼吸辉光 */
+    .login-card {
+        animation: loginEnter 0.7s var(--ease-out) both;
+    }
+    @keyframes loginEnter {
+        from { opacity: 0; transform: translateY(24px) scale(0.98); }
+        to   { opacity: 1; transform: none; }
+    }
+    .login-card::before,
+    .login-card::after {
+        animation: cornerBreathe 3.2s ease-in-out infinite;
+    }
+    @keyframes cornerBreathe {
+        0%, 100% { opacity: 0.55; }
+        50%      { opacity: 1; }
+    }
+}
+
+/* ---- 4. 交互精修 ---- */
+/* 导航项悬停：图标轻微放大 */
+.nav-item:hover .nav-icon { transform: scale(1.18); }
+.nav-icon { display: inline-block; transition: transform var(--transition); }
+
+/* 按钮：按下更明确的反馈 + 禁用态 */
+.btn:disabled,
+.btn[disabled] {
+    opacity: 0.4;
+    cursor: not-allowed;
+    pointer-events: none;
+    box-shadow: none;
+}
+.btn:active { transform: translateY(1px) scale(0.98); }
+
+/* 卡片悬停：轻微上浮 */
+.card:hover { transform: translateY(-2px); }
+
+/* 表格行：可点击暗示 */
+.data-table tbody tr { cursor: default; }
+
+/* ---- 5. 触摸目标：小按钮在触屏下加大 ---- */
+@media (pointer: coarse) {
+    .btn-sm { padding: 8px 12px; min-height: 36px; }
+    .nav-item { padding-top: 12px; padding-bottom: 12px; }
+}
+
+/* ---- 6. 响应式增强：超窄屏与横屏 ---- */
+@media (max-width: 480px) {
+    .main { padding: 12px; }
+    .stat-value { font-size: 28px; }
+    h1 { font-size: 22px; }
+    .login-card { padding: 28px 20px; }
+    .dashboard-grid,
+    .stats-grid,
+    .info-grid { grid-template-columns: 1fr; }
+    .data-table th, .data-table td { padding: 8px 10px; font-size: 12px; }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+    .login-card { padding: 20px 28px; }
+    .login-header { margin-bottom: 16px; }
+    .login-icon { font-size: 32px; margin-bottom: 6px; }
+}

@@ -604,6 +604,12 @@ async function loadDashboard() {
 
     document.getElementById('dashRate').textContent = '需 mosquitto_sub 统计';
 
+    // 数值区自适应：长文本用较小字号，避免撑破卡片（展示层处理，不改数据逻辑）
+    ['dashStatus', 'dashListeners', 'dashClients', 'dashRate'].forEach(function (id) {
+        var el = document.getElementById(id);
+        if (el) el.classList.toggle('stat-value--text', (el.textContent || '').length > 10);
+    });
+
 }
 
 
