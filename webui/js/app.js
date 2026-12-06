@@ -162,6 +162,9 @@ const auth = {
 
         loadDashboard();
 
+        // 登录后从后端设置同步主题（跨浏览器生效）
+        theme.syncFromServer();
+
     },
 
 
@@ -1961,9 +1964,185 @@ function startAutoRefresh() {
 
 
 
+// ============ 主题引擎 ============
+// 主题色/亮度可调：localStorage 即时生效 + 后端 settings 持久化（登录后同步）
+// 全部颜色通过 CSS 变量派生：accent 的 rgba 家族、accent2（色相偏移）、底色三档
+
+const theme = {
+
+    presets: ['#00ff9c', '#00e5ff', '#3d8bff', '#b26bff', '#ff5cf0', '#ff9d4d', '#ff5c5c', '#ffc247'],
+
+    brightnessPresets: {
+        midnight: { label: '深邃', bg: { primary: '#060b09', secondary: '#030806', tertiary: '#0a1410', card: '#060b09', input: '#030806' } },
+        dark:     { label: '均衡', bg: { primary: '#101e17', secondary: '#0c1812', tertiary: '#1d3327', card: '#162920', input: '#102019' } },
+        soft:     { label: '明亮', bg: { primary: '#1a2e24', secondary: '#14241c', tertiary: '#25402f', card: '#1e3428', input: '#17281f' } },
+    },
+
+    accent: localStorage.getItem('theme_accent') || '#00ff9c',
+
+    brightness: localStorage.getItem('theme_brightness') || 'dark',
+
+    hexToRgb(hex) {
+        hex = (hex || '').replace('#', '');
+        if (hex.length === 3) hex = hex.split('').map(c => c + c).join('');
+        const n = parseInt(hex, 16);
+        if (isNaN(n)) return { r: 0, g: 255, b: 156 };
+        return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 };
+    },
+
+    rgbToHex(r, g, b) {
+        const h = x => Math.max(0, Math.min(255, Math.round(x))).toString(16).padStart(2, '0');
+        return '#' + h(r) + h(g) + h(b);
+    },
+
+    rgbToHsl(r, g, b) {
+        r /= 255; g /= 255; b /= 255;
+        const max = Math.max(r, g, b), min = Math.min(r, g, b);
+        const l = (max + min) / 2;
+        let h = 0, s = 0;
+        if (max !== min) {
+            const d = max - min;
+            s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+            if (max === r) h = ((g - b) / d + (g < b ? 6 : 0)) * 60;
+            else if (max === g) h = ((b - r) / d + 2) * 60;
+            else h = ((r - g) / d + 4) * 60;
+        }
+        return { h, s, l };
+    },
+
+    hslToRgb(h, s, l) {
+        const f = n => {
+            const k = (n + h / 30) % 12;
+            const a = s * Math.min(l, 1 - l);
+            const c = l - a * Math.max(-1, Math.min(k - 3, Math.min(9 - k, 1)));
+            return c * 255;
+        };
+        return { r: f(0), g: f(8), b: f(4) };
+    },
+
+    shiftHue(hex, deg) {
+        const { r, g, b } = this.hexToRgb(hex);
+        const hsl = this.rgbToHsl(r, g, b);
+        const out = this.hslToRgb((hsl.h + deg + 360) % 360, hsl.s, hsl.l);
+        return this.rgbToHex(out.r, out.g, out.b);
+    },
+
+    lighten(hex, amt) {
+        const { r, g, b } = this.hexToRgb(hex);
+        const hsl = this.rgbToHsl(r, g, b);
+        const out = this.hslToRgb(hsl.h, hsl.s, Math.min(0.85, hsl.l + amt));
+        return this.rgbToHex(out.r, out.g, out.b);
+    },
+
+    apply(accent, brightness) {
+        if (accent && /^#?[0-9a-fA-F]{3,6}$/.test(accent)) {
+            this.accent = accent.startsWith('#') ? accent : '#' + accent;
+        }
+        if (brightness && this.brightnessPresets[brightness]) {
+            this.brightness = brightness;
+        }
+        const a = this.accent;
+        const { r, g, b } = this.hexToRgb(a);
+        const a2 = this.shiftHue(a, 45);
+        const { r: r2, g: g2, b: b2 } = this.hexToRgb(a2);
+        const bg = this.brightnessPresets[this.brightness].bg;
+        const cr = this.hexToRgb(bg.card);
+        const pr = this.hexToRgb(bg.primary);
+        const root = document.documentElement.style;
+        // 主题色家族
+        root.setProperty('--accent', a);
+        root.setProperty('--accent-hover', this.lighten(a, 0.16));
+        root.setProperty('--accent-dim', `rgba(${r}, ${g}, ${b}, 0.09)`);
+        root.setProperty('--accent-border', `rgba(${r}, ${g}, ${b}, 0.28)`);
+        root.setProperty('--accent-glow', `rgba(${r}, ${g}, ${b}, 0.42)`);
+        root.setProperty('--accent-glow-strong', `rgba(${r}, ${g}, ${b}, 0.65)`);
+        root.setProperty('--success', a);
+        // 次强调色（色相偏移）与氛围层
+        root.setProperty('--accent2', a2);
+        root.setProperty('--accent2-dim', `rgba(${r2}, ${g2}, ${b2}, 0.09)`);
+        root.setProperty('--accent2-border', `rgba(${r2}, ${g2}, ${b2}, 0.25)`);
+        root.setProperty('--grid-line', `rgba(${r}, ${g}, ${b}, 0.05)`);
+        root.setProperty('--ambient-1', `rgba(${r}, ${g}, ${b}, 0.09)`);
+        root.setProperty('--ambient-2', `rgba(${r2}, ${g2}, ${b2}, 0.06)`);
+        // 亮度档底色与半透明面板
+        root.setProperty('--bg-primary', bg.primary);
+        root.setProperty('--bg-secondary', bg.secondary);
+        root.setProperty('--bg-tertiary', bg.tertiary);
+        root.setProperty('--bg-card', bg.card);
+        root.setProperty('--bg-input', bg.input);
+        root.setProperty('--panel-1', `rgba(${cr.r}, ${cr.g}, ${cr.b}, 0.94)`);
+        root.setProperty('--panel-2', `rgba(${cr.r}, ${cr.g}, ${cr.b}, 0.97)`);
+        root.setProperty('--overlay', `rgba(${pr.r}, ${pr.g}, ${pr.b}, 0.72)`);
+        this.refreshUI();
+    },
+
+    save() {
+        localStorage.setItem('theme_accent', this.accent);
+        localStorage.setItem('theme_brightness', this.brightness);
+        // 持久化到后端（尽力而为：未登录或网络失败不影响本地生效）
+        api.post('/api/settings', {
+            settings: { theme_accent: this.accent, theme_brightness: this.brightness },
+        });
+    },
+
+    async syncFromServer() {
+        const d = await api.get('/api/settings');
+        if (d.success && d.settings) {
+            const accent = d.settings.theme_accent;
+            const brightness = d.settings.theme_brightness;
+            if (accent || brightness) {
+                localStorage.setItem('theme_accent', accent || this.accent);
+                localStorage.setItem('theme_brightness', brightness || this.brightness);
+                this.apply(accent, brightness);
+            }
+        }
+    },
+
+    init() {
+        this.apply();
+        this.bind();
+    },
+
+    bind() {
+        document.querySelectorAll('.theme-swatch').forEach(btn => {
+            btn.addEventListener('click', () => { this.apply(btn.dataset.color); this.save(); });
+        });
+        const picker = document.getElementById('themeCustomColor');
+        if (picker) {
+            picker.addEventListener('input', e => this.apply(e.target.value));
+            picker.addEventListener('change', e => { this.apply(e.target.value); this.save(); });
+        }
+        document.querySelectorAll('.theme-brightness .btn').forEach(btn => {
+            btn.addEventListener('click', () => { this.apply(null, btn.dataset.brightness); this.save(); });
+        });
+        const reset = document.getElementById('themeReset');
+        if (reset) {
+            reset.addEventListener('click', () => { this.apply('#00ff9c', 'dark'); this.save(); toast('已恢复默认外观', 'success'); });
+        }
+    },
+
+    refreshUI() {
+        document.querySelectorAll('.theme-swatch').forEach(btn => {
+            btn.classList.toggle('active', btn.dataset.color.toLowerCase() === this.accent.toLowerCase());
+        });
+        document.querySelectorAll('.theme-brightness .btn').forEach(btn => {
+            btn.classList.toggle('active', btn.dataset.brightness === this.brightness);
+        });
+        const val = document.getElementById('themeCurrentValue');
+        if (val) val.textContent = '当前：' + this.accent.toUpperCase() + ' · ' + this.brightnessPresets[this.brightness].label;
+        const picker = document.getElementById('themeCustomColor');
+        if (picker && picker.value.toLowerCase() !== this.accent.toLowerCase()) picker.value = this.accent;
+    },
+
+};
+
+
+
 // ============ 初始化 ============
 
 window.addEventListener('DOMContentLoaded', () => {
+
+    theme.init();
 
     auth.init();
 

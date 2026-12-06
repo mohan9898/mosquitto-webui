@@ -135,6 +135,9 @@
                 <a href="#" class="nav-item" data-page="config-io">
                     <span class="nav-icon">📂</span> 配置导入导出
                 </a>
+                <a href="#" class="nav-item" data-page="appearance">
+                    <span class="nav-icon">🎨</span> 外观设置
+                </a>
             </nav>
             <div class="sidebar-footer">
                 <div class="status-indicator" id="statusIndicator">
@@ -773,6 +776,42 @@
                     <div style="margin-top:10px;">
                         <button class="btn btn-success" onclick="configIO.importConfig()">📥 导入并应用</button>
                     </div>
+                </div>
+            </div>
+
+            <!-- 外观设置 -->
+            <div class="page" id="page-appearance">
+                <h1>外观设置</h1>
+                <div class="card">
+                    <h3>主题颜色</h3>
+                    <div class="theme-swatches" id="themeSwatches">
+                        <button class="theme-swatch" data-color="#00ff9c" style="background:#00ff9c" title="荧光绿（默认）"></button>
+                        <button class="theme-swatch" data-color="#00e5ff" style="background:#00e5ff" title="赛博青"></button>
+                        <button class="theme-swatch" data-color="#3d8bff" style="background:#3d8bff" title="电光蓝"></button>
+                        <button class="theme-swatch" data-color="#b26bff" style="background:#b26bff" title="霓虹紫"></button>
+                        <button class="theme-swatch" data-color="#ff5cf0" style="background:#ff5cf0" title="品红"></button>
+                        <button class="theme-swatch" data-color="#ff9d4d" style="background:#ff9d4d" title="日落橙"></button>
+                        <button class="theme-swatch" data-color="#ff5c5c" style="background:#ff5c5c" title="警报红"></button>
+                        <button class="theme-swatch" data-color="#ffc247" style="background:#ffc247" title="琥珀金"></button>
+                    </div>
+                    <div class="theme-custom">
+                        <input type="color" id="themeCustomColor" value="#00ff9c" title="自定义主题色">
+                        <span>自定义颜色</span>
+                        <span class="theme-current-value" id="themeCurrentValue"></span>
+                    </div>
+                </div>
+                <div class="card">
+                    <h3>界面亮度</h3>
+                    <div class="theme-brightness">
+                        <button class="btn" data-brightness="midnight">🌙 深邃</button>
+                        <button class="btn" data-brightness="dark">🌓 均衡</button>
+                        <button class="btn" data-brightness="soft">☀️ 明亮</button>
+                    </div>
+                    <div class="theme-current-value">调整整体底色明暗，主题色保持不变。当前选择会自动保存。</div>
+                </div>
+                <div class="card">
+                    <h3>恢复默认</h3>
+                    <button class="btn btn-secondary" id="themeReset">↺ 恢复默认外观（荧光绿 · 均衡）</button>
                 </div>
             </div>
         </main>

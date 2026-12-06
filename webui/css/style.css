@@ -38,6 +38,14 @@
     --border: rgba(0, 255, 156, 0.28);
     --border-dim: rgba(0, 255, 156, 0.14);
 
+    /* 氛围层（由主题引擎按所选主题色动态覆盖） */
+    --grid-line: rgba(0, 255, 156, 0.05);
+    --ambient-1: rgba(0, 255, 156, 0.09);
+    --ambient-2: rgba(182, 255, 60, 0.06);
+    --panel-1: rgba(16, 30, 23, 0.94);
+    --panel-2: rgba(16, 30, 23, 0.97);
+    --overlay: rgba(6, 16, 11, 0.72);
+
     /* 尺寸与形状 */
     --sidebar-width: 260px;
     --radius: 0;
@@ -81,8 +89,8 @@
 body {
     font-family: var(--font-mono);
     background:
-        radial-gradient(60rem 40rem at 8% -12%, rgba(0, 255, 156, 0.09), transparent 60%),
-        radial-gradient(52rem 42rem at 102% 2%, rgba(182, 255, 60, 0.06), transparent 55%),
+        radial-gradient(60rem 40rem at 8% -12%, var(--ambient-1), transparent 60%),
+        radial-gradient(52rem 42rem at 102% 2%, var(--ambient-2), transparent 55%),
         var(--bg-primary);
     background-attachment: fixed;
     color: var(--text-primary);
@@ -99,8 +107,8 @@ body::after {
     position: fixed;
     top: 0; left: 0; right: 0; bottom: 0;
     background-image:
-        linear-gradient(rgba(0, 255, 156, 0.05) 1px, transparent 1px),
-        linear-gradient(90deg, rgba(0, 255, 156, 0.05) 1px, transparent 1px);
+        linear-gradient(var(--grid-line) 1px, transparent 1px),
+        linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
     background-size: 50px 50px;
     pointer-events: none;
     z-index: 0;
@@ -720,7 +728,7 @@ h3 {
     padding: 12px;
     font-family: var(--font-mono);
     font-size: 13px;
-    color: #00ff9c;
+    color: var(--accent);
 }
 
 .message-item {
@@ -748,7 +756,7 @@ h3 {
 }
 
 .message-payload {
-    color: #00ff9c;
+    color: var(--accent);
     word-break: break-all;
 }
 
@@ -941,7 +949,7 @@ h3 {
     font-family: var(--font-mono);
     font-size: 12px;
     line-height: 1.6;
-    color: #00ff9c;
+    color: var(--accent);
 }
 
 .log-line {
@@ -990,15 +998,15 @@ h3 {
     min-height: 100vh;
     background: var(--bg-primary);
     background-image:
-        radial-gradient(ellipse at 30% 20%, rgba(0, 255, 156, 0.1) 0%, transparent 50%),
-        radial-gradient(ellipse at 70% 80%, rgba(182, 255, 60, 0.07) 0%, transparent 50%),
-        linear-gradient(rgba(0, 255, 156, 0.06) 1px, transparent 1px),
-        linear-gradient(90deg, rgba(0, 255, 156, 0.06) 1px, transparent 1px);
+        radial-gradient(ellipse at 30% 20%, var(--ambient-1) 0%, transparent 50%),
+        radial-gradient(ellipse at 70% 80%, var(--ambient-2) 0%, transparent 50%),
+        linear-gradient(var(--grid-line) 1px, transparent 1px),
+        linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
     background-size: 100% 100%, 100% 100%, 50px 50px, 50px 50px;
 }
 
 .login-card {
-    background: rgba(16, 30, 23, 0.94);
+    background: var(--panel-1);
     border: 1px solid var(--accent-border);
     border-radius: 0;
     padding: 40px;
@@ -1081,7 +1089,7 @@ h3 {
 .modal-overlay {
     position: fixed;
     top: 0; left: 0; right: 0; bottom: 0;
-    background: rgba(6, 16, 11, 0.72);
+    background: var(--overlay);
     display: flex;
     justify-content: center;
     align-items: center;
@@ -1091,7 +1099,7 @@ h3 {
 }
 
 .modal-card {
-    background: rgba(18, 34, 26, 0.97);
+    background: var(--panel-2);
     border: 1px solid var(--accent-border);
     border-radius: 0;
     padding: 24px;
@@ -1203,7 +1211,7 @@ h3 {
     position: fixed;
     top: 20px; right: 20px;
     padding: 12px 20px;
-    background: rgba(18, 34, 26, 0.97);
+    background: var(--panel-2);
     border: 1px solid var(--accent-border);
     border-radius: 0;
     font-family: var(--font-mono);
@@ -1270,7 +1278,7 @@ h3 {
     position: absolute;
     cursor: pointer;
     top: 0; left: 0; right: 0; bottom: 0;
-    background-color: #2b4438;
+    background-color: var(--bg-tertiary);
     border: 1px solid var(--border-dim);
     transition: .3s;
     border-radius: 24px;
@@ -1280,7 +1288,7 @@ h3 {
     content: "";
     height: 18px; width: 18px;
     left: 3px; bottom: 2px;
-    background-color: #b6d6c3;
+    background-color: var(--text-secondary);
     transition: .3s;
     border-radius: 50%;
 }
@@ -1297,6 +1305,76 @@ h3 {
     background-color: var(--accent);
     box-shadow: 0 0 8px var(--accent-glow-strong);
     transform: translateX(22px);
+}
+
+/* ============ 外观设置 ============ */
+.theme-swatches {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+}
+
+.theme-swatch {
+    width: 38px;
+    height: 38px;
+    border: 2px solid transparent;
+    outline: 1px solid var(--border);
+    outline-offset: 1px;
+    cursor: pointer;
+    padding: 0;
+    transition: transform 0.15s var(--ease-out), border-color 0.2s, outline-color 0.2s;
+}
+
+.theme-swatch:hover { transform: scale(1.12); }
+
+.theme-swatch.active {
+    border-color: var(--text-primary);
+    outline-color: var(--text-secondary);
+    box-shadow: 0 0 12px rgba(0, 0, 0, 0.4);
+}
+
+.theme-custom {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-top: 16px;
+}
+
+.theme-custom input[type="color"] {
+    width: 48px;
+    height: 38px;
+    padding: 2px;
+    cursor: pointer;
+    background: var(--bg-input);
+    border: 1px solid var(--border);
+}
+
+.theme-custom input[type="color"]:hover { border-color: var(--accent-border); }
+
+.theme-custom-value {
+    font-family: var(--font-mono);
+    font-size: 13px;
+    color: var(--text-secondary);
+}
+
+.theme-brightness {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.theme-brightness .btn.active {
+    border-color: var(--accent);
+    background: var(--accent-dim);
+    color: var(--accent);
+    box-shadow: 0 0 10px var(--accent-glow);
+}
+
+.theme-current-value {
+    margin-top: 12px;
+    font-size: 12px;
+    color: var(--text-muted);
+    font-family: var(--font-mono);
 }
 
 /* ============================================================
