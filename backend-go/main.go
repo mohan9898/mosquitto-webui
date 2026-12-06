@@ -16,6 +16,8 @@ import (
 
 	"fmt"
 
+	"bufio"
+
 	"io"
 
 	"log"
@@ -30,6 +32,10 @@ import (
 	"os/signal"
 
 	"path/filepath"
+
+	"sort"
+
+	"strconv"
 
 	"strings"
 
@@ -1189,13 +1195,87 @@ func changePassword(username, password string) map[string]interface{} {
 
 // ============ 连接监控 ============
 
+func brokerListenPorts() map[int]bool {
+
+	ports := map[int]bool{}
+
+	if f, err := os.Open(MosqConf); err == nil {
+
+		defer f.Close()
+
+		sc := bufio.NewScanner(f)
+
+		for sc.Scan() {
+
+			line := strings.TrimSpace(sc.Text())
+
+			if strings.HasPrefix(line, "#") {
+
+				continue
+
+			}
+
+			fields := strings.Fields(line)
+
+			if len(fields) >= 2 && (fields[0] == "listener" || fields[0] == "port") {
+
+				if p, err := strconv.Atoi(fields[1]); err == nil {
+
+					ports[p] = true
+
+				}
+
+			}
+
+		}
+
+	}
+
+	if len(ports) == 0 {
+
+		ports[1883] = true
+
+		ports[8883] = true
+
+		ports[8080] = true
+
+	}
+
+	return ports
+
+}
+
+func splitIPPort(addr string) (string, string) {
+
+	if strings.HasPrefix(addr, "[") {
+
+		rest := addr[1:]
+
+		if idx := strings.Index(rest, "]"); idx >= 0 {
+
+			return rest[:idx], strings.TrimPrefix(rest[idx+1:], ":")
+
+		}
+
+	}
+
+	if idx := strings.LastIndex(addr, ":"); idx >= 0 {
+
+		return addr[:idx], addr[idx+1:]
+
+	}
+
+	return addr, ""
+
+}
+
 func getConnections() map[string]interface{} {
 
-	// 按 MQTT 相关端口过滤
+	// 仅统计连入 broker 监听端口的 established 连接，显示真实对端地址
 
-	out, err := runCmd("ss", "-tn", "state", "established",
+	ports := brokerListenPorts()
 
-		"( dport = :1883 or dport = :8883 or dport = :8080 )")
+	out, err := runCmd("ss", "-tn", "state", "established")
 
 	if err != nil {
 
@@ -1205,34 +1285,105 @@ func getConnections() map[string]interface{} {
 
 	clients := []map[string]string{}
 
+	uniq := map[string]bool{}
+
+	portList := make([]int, 0, len(ports))
+
+	for p := range ports {
+
+		portList = append(portList, p)
+
+	}
+
+	sort.Ints(portList)
+
+	strPorts := make([]string, 0, len(portList))
+
+	for _, p := range portList {
+
+		strPorts = append(strPorts, strconv.Itoa(p))
+
+	}
+
 	lines := strings.Split(strings.TrimSpace(out), "\n")
 
 	for i := 1; i < len(lines); i++ {
 
 		parts := strings.Fields(lines[i])
 
-		if len(parts) >= 4 {
+		// 兼容 5 列（State Recv-Q Send-Q Local Peer）与 4 列（无 State）两种输出
 
-			ipPort := parts[3]
+		var local, peer string
 
-			ip := ipPort
+		if len(parts) >= 5 {
 
-			if idx := strings.LastIndex(ipPort, ":"); idx >= 0 {
+			local, peer = parts[3], parts[4]
 
-				ip = ipPort[:idx]
+		} else if len(parts) == 4 {
+
+			local, peer = parts[2], parts[3]
+
+		} else {
+
+			continue
+
+		}
+
+		_, lp := splitIPPort(local)
+
+		port, err := strconv.Atoi(lp)
+
+		if err != nil || !ports[port] {
+
+			continue
+
+		}
+
+		ph, pp := splitIPPort(peer)
+
+		// IPv4-mapped IPv6 (::ffff:a.b.c.d) 显示为纯 IPv4
+
+		if strings.HasPrefix(ph, "::ffff:") {
+
+			m := ph[7:]
+
+			if net.ParseIP(m) != nil && strings.Contains(m, ".") {
+
+				ph = m
 
 			}
 
-			clients = append(clients, map[string]string{
+		}
 
-				"client_id": ipPort,
+		clients = append(clients, map[string]string{
 
-				"ip": ip,
+			"client_id": ph + ":" + pp,
 
-				"connected_at": "-",
+			"ip": ph,
 
-				"username": "-",
-			})
+			"local_port": strconv.Itoa(port),
+
+			"connected_at": "-",
+
+			"username": "-",
+
+		})
+
+		uniq[ph] = true
+
+	}
+
+	bridgeCount := 0
+
+	if entries, err := os.ReadDir(BridgeConfDir); err == nil {
+
+		for _, e := range entries {
+
+			if strings.HasSuffix(e.Name(), ".conf") {
+
+				bridgeCount++
+
+			}
 
 		}
 
@@ -1244,14 +1395,65 @@ func getConnections() map[string]interface{} {
 
 		"current": len(clients),
 
-		"total": len(clients),
+		"unique": len(uniq),
 
-		"disconnected": 0,
+		"ports": strings.Join(strPorts, ","),
 
-		"bridges": 0,
+		"bridges": bridgeCount,
 
 		"clients": clients,
+
 	}
+
+}
+
+// disconnectClient 设备剔除：内核级断开连入 broker 的指定客户端连接（ss -K）
+
+func disconnectClient(ip, port string) map[string]interface{} {
+
+	ip = strings.TrimSpace(ip)
+
+	port = strings.TrimSpace(port)
+
+	if ip == "" {
+
+		return map[string]interface{}{"success": false, "message": "参数不完整"}
+
+	}
+
+	p, err := strconv.Atoi(port)
+
+	if err != nil {
+
+		return map[string]interface{}{"success": false, "message": "参数不完整"}
+
+	}
+
+	// 仅允许断开 broker 监听端口上的连接，防止误杀任意 TCP
+
+	if !brokerListenPorts()[p] {
+
+		return map[string]interface{}{"success": false, "message": fmt.Sprintf("端口 %s 不是 broker 监听端口，拒绝操作", port)}
+
+	}
+
+	out, err := runCmd("ss", "-K", "dst = "+ip, "dport = :"+port)
+
+	out = strings.TrimSpace(out)
+
+	if err != nil {
+
+		return map[string]interface{}{"success": false, "message": fmt.Sprintf("内核不支持连接剔除（需 CONFIG_INET_DIAG_DESTROY）：%s", out)}
+
+	}
+
+	if strings.Contains(out, "Destroyed") || strings.Contains(out, "匹配") {
+
+		return map[string]interface{}{"success": true, "message": fmt.Sprintf("已断开 %s:%s", ip, port)}
+
+	}
+
+	return map[string]interface{}{"success": false, "message": fmt.Sprintf("未找到匹配连接（%s:%s 可能已断开）", ip, port)}
 
 }
 
@@ -2207,6 +2409,14 @@ func handlePost(w http.ResponseWriter, r *http.Request) {
 		password, _ := data["password"].(string)
 
 		writeJSON(w, changePassword(username, password), 200)
+
+	case "/api/connections/disconnect":
+
+		ip, _ := data["ip"].(string)
+
+		port, _ := data["port"].(string)
+
+		writeJSON(w, disconnectClient(ip, port), 200)
 
 	case "/api/mqtt-auth":
 

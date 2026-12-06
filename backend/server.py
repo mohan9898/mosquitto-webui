@@ -488,6 +488,28 @@ def get_connections():
     except Exception as e:
         return {"success": False, "message": str(e)}
 
+def disconnect_client(ip, port):
+    """设备剔除：内核级断开连入 broker 的指定客户端连接（ss -K）"""
+    ip = str(ip).strip()
+    port = str(port).strip()
+    if not ip or not port.isdigit():
+        return {"success": False, "message": "参数不完整"}
+    # 仅允许断开 broker 监听端口上的连接，防止误杀任意 TCP
+    if int(port) not in _broker_listen_ports():
+        return {"success": False, "message": f"端口 {port} 不是 broker 监听端口，拒绝操作"}
+    try:
+        result = subprocess.run(
+            ["ss", "-K", f"dst = {ip}", f"dport = :{port}"],
+            capture_output=True, text=True, timeout=5)
+        out = (result.stdout or "") + (result.stderr or "")
+        if "Destroyed" in out or "匹配" in out:
+            return {"success": True, "message": f"已断开 {ip}:{port}"}
+        if "not permitted" in out.lower() or "not supported" in out.lower():
+            return {"success": False, "message": f"内核不支持连接剔除（需 CONFIG_INET_DIAG_DESTROY）：{out.strip()[:120]}"}
+        return {"success": False, "message": f"未找到匹配连接（{ip}:{port} 可能已断开）"}
+    except Exception as e:
+        return {"success": False, "message": str(e)}
+
 # ============ 桥接管理 ============
 BRIDGE_CONF = "/opt/mosquitto/etc/bridges"
 
@@ -1044,6 +1066,8 @@ class Handler(BaseHTTPRequestHandler):
             self._json_response(restore_backup())
         elif path == "/api/settings":
             self._json_response(api_save_settings(data.get("settings", {})))
+        elif path == "/api/connections/disconnect":
+            self._json_response(disconnect_client(data.get("ip", ""), data.get("port", "")))
         else:
             self._json_response({"error": "Not found"}, 404)
 

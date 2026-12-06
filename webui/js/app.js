@@ -1226,17 +1226,31 @@ const connections = {
 
                         <td><span class="status-dot running"></span> 在线</td>
 
+                        <td><button class="btn btn-sm btn-danger" onclick="connections.disconnect('${escapeHtml(c.ip || '')}', '${escapeHtml(c.local_port || '')}')">断开</button></td>
+
                     </tr>
 
                 `).join('');
 
             } else {
 
-                tbody.innerHTML = '<tr><td colspan="3" class="empty">暂无连接</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="4" class="empty">暂无连接</td></tr>';
 
             }
 
         }
+
+    },
+
+    async disconnect(ip, port) {
+
+        if (!confirm(`确认断开设备 ${ip}:${port} 的连接？`)) return;
+
+        const r = await api.post('/api/connections/disconnect', { ip, port });
+
+        toast(r.message || (r.success ? '已断开' : '操作失败'), r.success ? 'success' : 'error');
+
+        if (r.success) this.refresh();
 
     },
 

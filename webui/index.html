@@ -71,74 +71,21 @@
                     <span class="nav-icon" data-icon="dashboard"></span> 仪表盘
                 </a>
                 <a href="#" class="nav-item" data-page="config">
-                    <span class="nav-icon" data-icon="config"></span> 配置管理
+                    <span class="nav-icon" data-icon="config"></span> 配置编辑
                 </a>
-                <a href="#" class="nav-item" data-page="topics">
-                    <span class="nav-icon" data-icon="antenna"></span> 主题监控
-                </a>
-                <a href="#" class="nav-item" data-page="publish">
-                    <span class="nav-icon" data-icon="send"></span> 消息发布
-                </a>
-                <a href="#" class="nav-item" data-page="listeners">
-                    <span class="nav-icon" data-icon="plug"></span> 监听端口
-                </a>
-                <a href="#" class="nav-item" data-page="system">
-                    <span class="nav-icon" data-icon="monitor"></span> 系统控制
-                </a>
-                <a href="#" class="nav-item" data-page="logs">
-                    <span class="nav-icon" data-icon="clipboard"></span> 日志查看
-                </a>
-                <a href="#" class="nav-item" data-page="stats">
-                    <span class="nav-icon" data-icon="chart"></span> 统计信息
+                <a href="#" class="nav-item" data-page="acl">
+                    <span class="nav-icon" data-icon="shield"></span> ACL 规则
                 </a>
                 <a href="#" class="nav-item" data-page="users">
-                    <span class="nav-icon" data-icon="user"></span> MQTT 设备账号
+                    <span class="nav-icon" data-icon="user"></span> 认证管理
                 </a>
                 <a href="#" class="nav-item" data-page="connections">
                     <span class="nav-icon" data-icon="link"></span> 连接监控
                 </a>
-                <a href="#" class="nav-item" data-page="bridges">
-                    <span class="nav-icon" data-icon="bridge"></span> 桥接管理
+                <a href="#" class="nav-item" data-page="system">
+                    <span class="nav-icon" data-icon="monitor"></span> 系统状态
                 </a>
-                <a href="#" class="nav-item" data-page="security">
-                    <span class="nav-icon" data-icon="lock"></span> 动态安全
-                </a>
-                <a href="#" class="nav-item" data-page="backup">
-                    <span class="nav-icon" data-icon="save"></span> 备份恢复
-                </a>
-                <a href="#" class="nav-item" data-page="retain">
-                    <span class="nav-icon" data-icon="pin"></span> 保留消息
-                </a>
-                <a href="#" class="nav-item" data-page="acl">
-                    <span class="nav-icon" data-icon="shield"></span> ACL 编辑
-                </a>
-                <a href="#" class="nav-item" data-page="certs">
-                    <span class="nav-icon" data-icon="cert"></span> TLS 证书
-                </a>
-                <a href="#" class="nav-item" data-page="logs-ops">
-                    <span class="nav-icon" data-icon="note"></span> 操作日志
-                </a>
-                <a href="#" class="nav-item" data-page="topic-tree">
-                    <span class="nav-icon" data-icon="tree"></span> 主题树
-                </a>
-                <a href="#" class="nav-item" data-page="config-history">
-                    <span class="nav-icon" data-icon="rewind"></span> 配置历史
-                </a>
-                <a href="#" class="nav-item" data-page="plugins">
-                    <span class="nav-icon" data-icon="grid"></span> 插件管理
-                </a>
-                <a href="#" class="nav-item" data-page="brokers">
-                    <span class="nav-icon" data-icon="building"></span> Broker 管理
-                </a>
-                <a href="#" class="nav-item" data-page="alerts">
-                    <span class="nav-icon" data-icon="bell"></span> 告警通知
-                </a>
-                <a href="#" class="nav-item" data-page="config-io">
-                    <span class="nav-icon" data-icon="folder"></span> 配置导入导出
-                </a>
-                <a href="#" class="nav-item" data-page="appearance">
-                    <span class="nav-icon" data-icon="palette"></span> 外观设置
-                </a>
+            </nav>
             </nav>
             <div class="sidebar-footer">
                 <div class="status-indicator" id="statusIndicator">
@@ -485,10 +432,11 @@
                                 <th>来源地址</th>
                                 <th>接入端口</th>
                                 <th>状态</th>
+                                <th>操作</th>
                             </tr>
                         </thead>
                         <tbody id="connectionTable">
-                            <tr><td colspan="3" class="empty">暂无连接</td></tr>
+                            <tr><td colspan="4" class="empty">暂无连接</td></tr>
                         </tbody>
                     </table>
                 </div>
