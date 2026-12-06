@@ -324,28 +324,30 @@ sudo dpkg -r mosquitto-webui
 
 ## 📁 安装目录结构
 
-所有文件统一安装在 `/opt/mosquitto/` 下：
+所有文件统一安装在 `/opt/mosquitto/` 下（与 tar.gz 自包含布局一致）：
 
 ```
 /opt/mosquitto/
-├── sbin/mosquitto          # Broker 主程序 (C 二进制)
-├── bin/mosquitto-webui     # Web UI 后端 (Go 二进制)
-├── etc/mosquitto.conf      # 主配置文件
-├── etc/passwd              # 用户密码文件
-├── etc/bridges/            # 桥接配置目录
-├── etc/certs/              # TLS 证书目录
-│   ├── server.crt
-│   └── server.key
-├── share/mosquitto-webui/  # Web UI 前端文件
+├── mosquitto-webui         # Web UI 后端 (Go 二进制)
+├── mosquitto               # Broker 主程序 (C 二进制)
+├── mosquitto_passwd        # 设备账号密码工具
+├── webui/                  # Web UI 前端文件
 │   ├── index.html
 │   ├── css/
 │   └── js/
-├── var/lib/mosquitto/      # 持久化数据
-├── var/lib/mosquitto-webui/ # Web UI 数据库
-│   └── webui.db
-├── var/log/mosquitto/      # 日志文件
-└── var/run/mosquitto/      # PID 文件
+├── data/                   # 全部持久化数据（备份整个目录即完整备份）
+│   ├── webui.db            # Web UI 登录数据库
+│   ├── passwd              # MQTT 设备账号
+│   ├── bridges/            # 桥接配置
+│   └── backups/            # 备份文件
+└── run/                    # 运行时（由后端自动生成）
+    ├── mosquitto.conf      # 实际生效的 broker 配置
+    ├── certs/              # TLS 证书
+    └── log/                # broker 日志
 ```
+
+> `/usr/local/bin/mosquitto-webui` 为指向后端的软链（postinst 创建），便于全局命令行启动；后端会自动解析软链定位真实目录。
+> 从旧版（安装于 `/usr/local`）升级：postinst 自动迁移 `webui.db` 与设备账号到 `/opt/mosquitto/data/`。
 
 ---
 
@@ -400,11 +402,11 @@ sudo ss -tlnp | grep 1883
 
 ### Q: 忘记密码？
 ```bash
-# 重置 admin 密码为 admin123
-sudo sqlite3 /opt/mosquitto/var/lib/mosquitto-webui/webui.db \
-  "UPDATE users SET password_hash='admin123', salt='' WHERE username='admin'"
+sudo systemctl stop mosquitto-webui
+sudo rm /opt/mosquitto/data/webui.db
+sudo systemctl start mosquitto-webui
 ```
-然后重启服务。
+重启后恢复默认账号 `admin / admin123`（MQTT 设备账号 `data/passwd` 不受影响）。
 
 ### Q: 支持 Debian 13 (trixie) 吗？
 ✅ **支持。** .deb 和 .bin 均兼容 Debian 13。原因：

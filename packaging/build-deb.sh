@@ -2,88 +2,62 @@
 # ============================================================
 # .deb 打包脚本
 # 将 mosquitto + Web UI + Go 后端打包为 .deb 安装包
+# 安装布局：/opt/mosquitto/（与 tar.gz 自包含布局一致）
 # ============================================================
 set -e
 
 VERSION="2.1.4"
-WEBUI_VERSION="1.1.0"
+WEBUI_VERSION="1.2.0"
 BUILD_DIR="/tmp/mosquitto-deb"
 PKG_NAME="mosquitto-webui"
 PKG_VERSION="${VERSION}-${WEBUI_VERSION}"
 ARCH=$(dpkg --print-architecture)
+OPT_DIR="/opt/mosquitto"
 
 echo "=========================================="
 echo " 打包 ${PKG_NAME} ${PKG_VERSION} (${ARCH})"
+echo " 安装布局: ${OPT_DIR}"
 echo "=========================================="
 
 # 清理
 rm -rf "${BUILD_DIR}"
 mkdir -p "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/DEBIAN"
-mkdir -p "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/usr/local/sbin"
-mkdir -p "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/usr/local/bin"
-mkdir -p "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/usr/local/share/mosquitto-webui"
-mkdir -p "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/etc/mosquitto"
-mkdir -p "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/var/log/mosquitto"
-mkdir -p "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/var/lib/mosquitto"
-mkdir -p "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/var/lib/mosquitto-webui"
+mkdir -p "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/opt/mosquitto/webui"
 mkdir -p "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/etc/systemd/system"
 
-# 1. 复制 mosquitto 二进制
+# 1. 复制 mosquitto 二进制（与后端同目录，后端按 exe 同目录解析）
 echo "[1/7] 复制 mosquitto 二进制..."
 cp /usr/local/sbin/mosquitto \
-   "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/usr/local/sbin/mosquitto"
-chmod 755 "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/usr/local/sbin/mosquitto"
+   "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/opt/mosquitto/mosquitto"
+chmod 755 "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/opt/mosquitto/mosquitto"
 
-# 2. 复制 Go 后端二进制
+# 2. 复制 Go 后端二进制 + mosquitto_passwd（同目录，用户管理依赖同目录解析）
 echo "[2/7] 复制 Go 后端二进制..."
 cp /tmp/mosquitto-bin/stage/mosquitto-webui \
-   "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/usr/local/bin/mosquitto-webui"
-chmod 755 "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/usr/local/bin/mosquitto-webui"
+   "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/opt/mosquitto/mosquitto-webui"
+chmod 755 "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/opt/mosquitto/mosquitto-webui"
 
-# 用户管理依赖 mosquitto_passwd，Go 后端从可执行文件同目录解析，需与后端同放 /usr/local/bin
 echo "[2b/7] 复制 mosquitto_passwd 工具..."
 if [ -f /usr/local/bin/mosquitto_passwd ]; then
   cp /usr/local/bin/mosquitto_passwd \
-     "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/usr/local/bin/mosquitto_passwd"
+     "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/opt/mosquitto/mosquitto_passwd"
 elif [ -f /tmp/mosquitto-bin/stage/mosquitto_passwd ]; then
   cp /tmp/mosquitto-bin/stage/mosquitto_passwd \
-     "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/usr/local/bin/mosquitto_passwd"
+     "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/opt/mosquitto/mosquitto_passwd"
 else
   echo "警告: 未找到 mosquitto_passwd，用户管理功能将不可用" >&2
 fi
-chmod 755 "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/usr/local/bin/mosquitto_passwd" 2>/dev/null || true
+chmod 755 "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/opt/mosquitto/mosquitto_passwd" 2>/dev/null || true
 
 # 3. 复制 Web UI 静态文件
 echo "[3/7] 复制 Web UI 文件..."
 cp -r webui/* \
-   "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/usr/local/share/mosquitto-webui/"
+   "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/opt/mosquitto/webui/"
 
-# 4. 配置文件
-echo "[4/7] 配置文件..."
-cat > "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/etc/mosquitto/mosquitto.conf" << 'EOF'
-# Mosquitto 配置文件
-pid_file /var/run/mosquitto/mosquitto.pid
-persistence true
-persistence_location /var/lib/mosquitto/
-
-# MQTT 默认端口
-listener 1883
-allow_anonymous true
-
-# WebSocket 端口
-listener 8080
-protocol websockets
-allow_anonymous true
-
-# 日志
-log_dest file /var/log/mosquitto/mosquitto.log
-log_dest stdout
-EOF
-
-# 5. systemd 服务文件
+# 4. systemd 服务文件
 # 方案 A：broker 由 Go 后端以子进程方式统一管理（与 tar.gz 交付一致），
 # 不再单独注册 mosquitto.service，避免两个服务同时监听 1883/8080 造成端口冲突。
-echo "[5/7] systemd 服务文件..."
+echo "[4/7] systemd 服务文件..."
 cat > "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/etc/systemd/system/mosquitto-webui.service" << EOF
 [Unit]
 Description=Mosquitto Web UI 控制端
@@ -91,7 +65,8 @@ After=network.target
 
 [Service]
 Type=simple
-ExecStart=/usr/local/bin/mosquitto-webui
+WorkingDirectory=${OPT_DIR}
+ExecStart=${OPT_DIR}/mosquitto-webui
 Restart=always
 RestartSec=5
 
@@ -99,8 +74,8 @@ RestartSec=5
 WantedBy=multi-user.target
 EOF
 
-# 6. DEBIAN 控制文件
-echo "[6/7] 打包控制文件..."
+# 5. DEBIAN 控制文件
+echo "[5/7] 打包控制文件..."
 cat > "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/DEBIAN/control" << EOF
 Package: ${PKG_NAME}
 Version: ${PKG_VERSION}
@@ -111,28 +86,42 @@ Depends: openssl, libssl3, libcjson1
 Maintainer: agoraflux <29398217@qq.com>
 Description: Mosquitto MQTT Broker + 中文 Web UI 控制端
  Mosquitto MQTT Broker 自编译全功能版，附带中文 Web UI 控制面板。
+ 安装目录: /opt/mosquitto
  支持: TLS/SSL, WebSocket, 持久化, ACL, 桥接, 动态安全, SQLite 数据库, 登录认证。
  零 Python 依赖，纯 Go 后端单二进制。
 EOF
 
-# 7. postinst
-echo "[7/7] postinst..."
-cat > "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/DEBIAN/postinst" << 'EOF'
+# 6. postinst
+echo "[6/7] postinst..."
+cat > "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/DEBIAN/postinst" << EOF
 #!/bin/bash
 set -e
 
-# 创建用户
+OPT_DIR=${OPT_DIR}
+
+# 创建用户（mosquitto 进程自身会 drop 权限）
 if ! id -u mosquitto &>/dev/null; then
-    useradd -r -s /sbin/nologin mosquitto
+    useradd -r -s /sbin/nologin mosquitto 2>/dev/null || true
 fi
 
-# 创建目录
-mkdir -p /var/run/mosquitto
-mkdir -p /var/log/mosquitto
-mkdir -p /var/lib/mosquitto
-mkdir -p /var/lib/mosquitto-webui
-chown -R mosquitto:mosquitto /var/run/mosquitto /var/log/mosquitto /var/lib/mosquitto
-chown -R mosquitto:mosquitto /var/lib/mosquitto-webui
+# 运行时目录（数据集中存放于 /opt/mosquitto/data）
+mkdir -p "\$OPT_DIR/data" "\$OPT_DIR/run"
+
+# 旧版本（<1.2.0，安装于 /usr/local）数据迁移
+OLD_WEBUI_DB="/var/lib/mosquitto-webui/webui.db"
+OLD_PASSWD="/etc/mosquitto/passwd"
+if [ -f "\$OLD_WEBUI_DB" ] && [ ! -f "\$OPT_DIR/data/webui.db" ]; then
+    cp -a "\$OLD_WEBUI_DB" "\$OPT_DIR/data/webui.db"
+    echo "已迁移旧版 WebUI 数据: \$OLD_WEBUI_DB -> \$OPT_DIR/data/webui.db"
+fi
+if [ -f "\$OLD_PASSWD" ] && [ ! -s "\$OPT_DIR/data/passwd" ]; then
+    cp -a "\$OLD_PASSWD" "\$OPT_DIR/data/passwd"
+    chmod 0644 "\$OPT_DIR/data/passwd"
+    echo "已迁移旧版 MQTT 设备账号: \$OLD_PASSWD -> \$OPT_DIR/data/passwd"
+fi
+
+# 命令行软链（使 mosquitto-webui 命令全局可用；后端会解析软链定位真实目录）
+ln -sf "\$OPT_DIR/mosquitto-webui" /usr/local/bin/mosquitto-webui
 
 # 启用并启动服务（仅当 systemd 作为 PID 1 运行时）
 # 容器/Docker 等环境 PID 1 非 systemd，systemctl 会失败并使 postinst 退出码非 0，
@@ -143,12 +132,14 @@ if [ -d /run/systemd/system ]; then
     systemctl start mosquitto-webui.service
     START_MODE="systemd 服务已启动（broker 由 WebUI 后端以子进程管理）"
 else
-    START_MODE="未检测到 systemd，服务未自动启动；请手动运行: /usr/local/bin/mosquitto-webui"
+    START_MODE="未检测到 systemd，服务未自动启动；请手动运行: \$OPT_DIR/mosquitto-webui"
 fi
 
 echo "=========================================="
 echo " Mosquitto Web UI 安装完成!"
-echo " 启动状态: $START_MODE"
+echo " 安装目录: \$OPT_DIR"
+echo " 数据目录: \$OPT_DIR/data"
+echo " 启动状态: \$START_MODE"
 echo " MQTT 端口: 1883"
 echo " WebSocket: 8080"
 echo " Web UI:    http://localhost:8081"
@@ -157,6 +148,8 @@ echo "=========================================="
 EOF
 chmod 755 "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/DEBIAN/postinst"
 
+# 7. prerm + postrm
+echo "[7/7] prerm / postrm..."
 cat > "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/DEBIAN/prerm" << 'EOF'
 #!/bin/bash
 set -e
@@ -165,6 +158,17 @@ if [ -d /run/systemd/system ]; then
 fi
 EOF
 chmod 755 "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/DEBIAN/prerm"
+
+cat > "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/DEBIAN/postrm" << 'EOF'
+#!/bin/bash
+# 清理 postinst 创建的非 dpkg 托管文件；数据目录保留供重装恢复
+rm -f /usr/local/bin/mosquitto-webui
+if [ -d /run/systemd/system ]; then
+    systemctl daemon-reload 2>/dev/null || true
+fi
+echo "Mosquitto Web UI 已卸载；历史数据保留在 /opt/mosquitto/data，确认不需要可手动删除。"
+EOF
+chmod 755 "${BUILD_DIR}/${PKG_NAME}-${PKG_VERSION}/DEBIAN/postrm"
 
 # 构建 .deb
 echo ""
